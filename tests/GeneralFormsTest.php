@@ -184,10 +184,16 @@ check('displayTackQuoteForm renders the named form', $module->hookDisplayTackQuo
 $cms = $module->hookFilterCmsContent(['object' => ['id' => 4, 'content' => '<p>Hi</p><p>[tackquote_form slug=&quot;contact-us&quot;]</p><p>[tackquote_form slug="missing"]</p>']]);
 check('CMS shortcode becomes the form, an unknown one becomes nothing', $cms['object']['content'] === '<p>Hi</p><p><!--tackquotes-widget--></p><p></p>');
 $limit = ini_get('pcre.backtrack_limit');
+$jit = ini_get('pcre.jit');
+// JIT ignores the backtrack limit, so it is switched off for this one case.
+ini_set('pcre.jit', '0');
 ini_set('pcre.backtrack_limit', '1');
 $pcreFail = ['object' => ['content' => '<p>[tackquote_form slug="contact-us"]</p>']];
-check('a PCRE failure keeps the CMS content as it was', $module->hookFilterCmsContent($pcreFail) === $pcreFail);
+$pcreKept = $module->hookFilterCmsContent($pcreFail);
+check('the PCRE failure really happened (the case below is not vacuous)', preg_last_error() !== PREG_NO_ERROR);
+check('a PCRE failure keeps the CMS content as it was', $pcreKept === $pcreFail);
 ini_set('pcre.backtrack_limit', (string) $limit);
+ini_set('pcre.jit', (string) $jit);
 $plain = ['object' => ['content' => '<p>No code here</p>']];
 check('CMS content without the shortcode is untouched', $module->hookFilterCmsContent($plain) === $plain);
 check('unexpected CMS params are passed through', $module->hookFilterCmsContent(['x' => 1]) === ['x' => 1]);
