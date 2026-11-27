@@ -183,6 +183,11 @@ check('widget with an unknown form renders nothing', $module->renderWidget(null,
 check('displayTackQuoteForm renders the named form', $module->hookDisplayTackQuoteForm(['form' => 'contact-us']) === '<!--tackquotes-widget-->');
 $cms = $module->hookFilterCmsContent(['object' => ['id' => 4, 'content' => '<p>Hi</p><p>[tackquote_form slug=&quot;contact-us&quot;]</p><p>[tackquote_form slug="missing"]</p>']]);
 check('CMS shortcode becomes the form, an unknown one becomes nothing', $cms['object']['content'] === '<p>Hi</p><p><!--tackquotes-widget--></p><p></p>');
+$limit = ini_get('pcre.backtrack_limit');
+ini_set('pcre.backtrack_limit', '1');
+$pcreFail = ['object' => ['content' => '<p>[tackquote_form slug="contact-us"]</p>']];
+check('a PCRE failure keeps the CMS content as it was', $module->hookFilterCmsContent($pcreFail) === $pcreFail);
+ini_set('pcre.backtrack_limit', (string) $limit);
 $plain = ['object' => ['content' => '<p>No code here</p>']];
 check('CMS content without the shortcode is untouched', $module->hookFilterCmsContent($plain) === $plain);
 check('unexpected CMS params are passed through', $module->hookFilterCmsContent(['x' => 1]) === ['x' => 1]);

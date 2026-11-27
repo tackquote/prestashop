@@ -363,13 +363,18 @@ class TackQuotes extends Module implements WidgetInterface
             || strpos($params['object']['content'], '[tackquote_form') === false) {
             return $params;
         }
-        $params['object']['content'] = preg_replace_callback(
+        $replaced = preg_replace_callback(
             TackGeneralForms::SHORTCODE_PATTERN,
             function ($m) {
                 return $this->renderWidget('filterCmsContent', ['form' => $m[1]]);
             },
             $params['object']['content']
         );
+        // null is a PCRE failure (backtrack or recursion limit): keep the page as it was
+        // rather than blanking it.
+        if (is_string($replaced)) {
+            $params['object']['content'] = $replaced;
+        }
 
         return $params;
     }
