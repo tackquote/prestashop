@@ -17,8 +17,11 @@ if (!defined('_PS_VERSION_')) {
 
 require_once dirname(__FILE__) . '/classes/TackApiClient.php';
 require_once dirname(__FILE__) . '/classes/TackQuoteOnlyMode.php';
+require_once dirname(__FILE__) . '/classes/TackGeneralForms.php';
 
-class TackQuotes extends Module
+use PrestaShop\PrestaShop\Core\Module\WidgetInterface;
+
+class TackQuotes extends Module implements WidgetInterface
 {
     public const CONFIG_API_URL = 'TACKQUOTES_API_URL';
     public const CONFIG_API_KEY = 'TACKQUOTES_API_KEY';
@@ -77,7 +80,7 @@ class TackQuotes extends Module
     {
         $this->name = 'tackquotes';
         $this->tab = 'front_office_features';
-        $this->version = '1.4.1';
+        $this->version = '1.5.0';
         $this->author = 'TackQuote';
         // 1, not 0: PrestaShop skips constructing the module when rendering the Modules
         // page if this is 0, so `$this->warning` set in this constructor would never be
@@ -180,7 +183,12 @@ class TackQuotes extends Module
             && $this->registerHook('displayProductAdditionalInfo')
             && $this->registerHook('displayFooter')
             && $this->registerHook('actionFrontControllerInitBefore')
-            && $this->registerHook('displayHeader');
+            && $this->registerHook('displayHeader')
+            // 1.5.0: TackQuote General forms. A theme places one with
+            // {hook h='displayTackQuoteForm' form='<slug>'} or {widget name='tackquotes' form='<slug>'};
+            // a CMS page with [tackquote_form slug="<slug>"] (filterCmsContent).
+            && $this->registerHook('displayTackQuoteForm')
+            && $this->registerHook('filterCmsContent');
     }
 
     /**
@@ -204,7 +212,9 @@ class TackQuotes extends Module
             && Configuration::deleteByName(self::CONFIG_QUOTE_ONLY)
             && Configuration::deleteByName(self::CONFIG_QUOTE_ONLY_SCOPE)
             && Configuration::deleteByName(self::CONFIG_QUOTE_ONLY_GROUPS)
-            && Configuration::deleteByName(self::CONFIG_QUOTE_ONLY_PRICES);
+            && Configuration::deleteByName(self::CONFIG_QUOTE_ONLY_PRICES)
+            && Configuration::deleteByName(TackGeneralForms::CONFIG_FORMS)
+            && Configuration::deleteByName(TackGeneralForms::CONFIG_FORMS_UNTIL);
     }
 
     /**
@@ -224,7 +234,144 @@ class TackQuotes extends Module
             $output .= $this->processTestConnection();
         }
 
-        return $output . $this->renderForm();
+        return $output . $this->renderForm() . $this->renderGeneralForms(Tools::isSubmit('submitTackQuotesRefreshForms'));
+    }
+
+    /**
+     * The "TackQuote forms" panel (1.5.0): the seller's General forms with the snippet that
+     * places each one. Asks TackQuote at most once in five minutes, or when "Refresh" is
+     * pressed; a successful answer is what the storefront renders from.
+     *
+     * @param bool $force
+     *
+     * @return string
+     */
+    protected function renderGeneralForms($force = false)
+    {
+        $client = $this->connectionClient();
+        $result = TackGeneralForms::refresh($client, $this->apiBaseUrl(), $force);
+        $this->context->smarty->assign([
+            'tq_forms' => $result['forms'],
+            'tq_forms_error' => $result['ok'] ? '' : $this->generalFormsErrorMessage($result['status'], $result['message']),
+            'tq_forms_refresh_url' => $this->configureUrl() . '&token=' . Tools::getAdminTokenLite('AdminModules'),
+        ]);
+
+        return $this->fetch('module:tackquotes/views/templates/admin/general_forms.tpl');
+    }
+
+    /**
+     * Why the General forms list could not be read, in the wording "Test connection" uses.
+     * Plain text: the template escapes it.
+     *
+     * @param int $status HTTP status, 0 when TackQuote did not answer
+     * @param string $message TackQuote's own message
+     *
+     * @return string
+     */
+    public function generalFormsErrorMessage($status, $message)
+    {
+        if ($status === 401) {
+            return $this->trans('TackQuote rejected this API key. Check it in TackQuote under Settings > Developer > API keys.', [], 'Modules.Tackquotes.Admin');
+        }
+        if ($status === 404) {
+            return $this->trans('This TackQuote server does not list General forms yet. Try again after TackQuote is updated.', [], 'Modules.Tackquotes.Admin');
+        }
+        if ($message === 'shape') {
+            return $this->trans('TackQuote answered the form list in a shape this module does not read. Update the module, or try again later.', [], 'Modules.Tackquotes.Admin');
+        }
+
+        return sprintf(
+            $this->trans('Could not connect to TackQuote: %s', [], 'Modules.Tackquotes.Admin'),
+            strip_tags((string) $message)
+        );
+    }
+
+    /**
+     * The saved API base URL, or the default.
+     *
+     * @return string
+     */
+    protected function apiBaseUrl()
+    {
+        return rtrim((string) (Configuration::get(self::CONFIG_API_URL) ?: self::DEFAULT_API_URL), '/');
+    }
+
+    /**
+     * WidgetInterface (1.5.0): one TackQuote General form, named by `form` (its slug).
+     *
+     * Renders only a form in the saved list (TackGeneralForms::findSaved(), link checked
+     * again), and nothing otherwise: a hook this module is registered on but does not
+     * implement also lands here, with no `form`, and must stay empty.
+     *
+     * @param string|null $hookName
+     * @param array $configuration
+     *
+     * @return string
+     */
+    public function renderWidget($hookName, array $configuration)
+    {
+        $vars = $this->getWidgetVariables($hookName, $configuration);
+        if ($vars === []) {
+            return '';
+        }
+        $this->context->smarty->assign($vars);
+
+        return $this->fetch('module:tackquotes/views/templates/hook/general_form.tpl');
+    }
+
+    /**
+     * @param string|null $hookName
+     * @param array $configuration
+     *
+     * @return array
+     */
+    public function getWidgetVariables($hookName, array $configuration)
+    {
+        $slug = isset($configuration['form']) ? $configuration['form'] : null;
+        $form = TackGeneralForms::findSaved($slug, $this->apiBaseUrl());
+
+        return $form === null ? [] : ['tq_form' => TackGeneralForms::frameVariables($form)];
+    }
+
+    /**
+     * {hook h='displayTackQuoteForm' form='<slug>'}.
+     *
+     * @param array $params
+     *
+     * @return string
+     */
+    public function hookDisplayTackQuoteForm($params)
+    {
+        return $this->renderWidget('displayTackQuoteForm', is_array($params) ? $params : []);
+    }
+
+    /**
+     * `[tackquote_form slug="<slug>"]` in a CMS page's content becomes that form.
+     *
+     * The core calls this with `['object' => <the CMS page as an array>]` and keeps the
+     * `object` this returns (CmsController, filterCmsContent). A slug not in the saved list
+     * is replaced with nothing, so a shopper never sees the raw code.
+     *
+     * @param array $params
+     *
+     * @return array
+     */
+    public function hookFilterCmsContent($params)
+    {
+        if (!is_array($params) || !isset($params['object']) || !is_array($params['object'])
+            || !isset($params['object']['content']) || !is_string($params['object']['content'])
+            || strpos($params['object']['content'], '[tackquote_form') === false) {
+            return $params;
+        }
+        $params['object']['content'] = preg_replace_callback(
+            TackGeneralForms::SHORTCODE_PATTERN,
+            function ($m) {
+                return $this->renderWidget('filterCmsContent', ['form' => $m[1]]);
+            },
+            $params['object']['content']
+        );
+
+        return $params;
     }
 
     /**

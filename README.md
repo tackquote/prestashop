@@ -118,6 +118,10 @@ storefront button both work against a current Tack API.
   companyName?, lineItems: [{ sku, name, quantity, unitPrice, externalProductId }] }`
 
   Response: `{ id, quoteNumber, portalUrl, company, awaitingApproval }`
+- `GET /integrations/prestashop/general-forms` (since 1.5.0) → `{ forms: [{ id, name, slug,
+  embedUrl }] }`. Asked only from the Configure page ("TackQuote forms on your pages"), at most
+  once in five minutes or when *Refresh the form list* is pressed. UNVERIFIED until the
+  TackQuote side ships.
 - `POST /integrations/prestashop/order-sync` → exists, but this module does not push orders
   (no order hook is wired up, unlike the WooCommerce plugin's `Tack_Order_Sync`), so it is
   only relevant if order-push-from-storefront is wanted later.
@@ -339,6 +343,35 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### 1.5.0 — 2026-11-27 — Your TackQuote forms on your pages
+
+A General form is a form you build in TackQuote under Forms, for any purpose. This module
+now shows one on your store by framing its hosted page from the TackQuote website, which
+runs the form, its spam check and its limits, and receives the submission. Nothing a visitor
+types reaches PrestaShop, and no front controller is added for it.
+
+- **Where:** in a CMS page, type `[tackquote_form slug="<form>"]` (hook `filterCmsContent`);
+  in a theme template, `{widget name='tackquotes' form='<form>'}` (the module now implements
+  `WidgetInterface`) or `{hook h='displayTackQuoteForm' form='<form>'}`. The Configure page
+  lists your forms with both snippets.
+- **Which forms:** the list from `GET /integrations/prestashop/general-forms`, read on the
+  Configure page at most once in five minutes and saved (`TACKQUOTES_GENERAL_FORMS`). The
+  storefront renders only a form in that saved list, by slug, and never asks TackQuote. A
+  failed read keeps the saved list and is not cached.
+- **Which links:** only exactly TackQuote's shape is framed, checked again on every render:
+  https, the website host that belongs to the API URL (`api.tackquote.com` gives
+  `tackquote.com`; an API URL that is not `api.<host>` allows tackquote.com and its
+  subdomains), `/f/<workspace>/<form>`, the query `embed=1`. Anything else renders nothing.
+- **The frame:** sandboxed (`allow-scripts allow-forms allow-same-origin allow-popups`),
+  lazy, sends only the origin as referrer, and grows with the form; its listener accepts a
+  message only from that iframe and TackQuote's origin, of type `tackquote:form-height` with a
+  finite height, clamped to 100 to 10,000 px.
+- **Upgrade:** `upgrade/upgrade-1.5.0.php` registers `displayTackQuoteForm` and
+  `filterCmsContent` on shops that installed an earlier version. Uninstall removes the saved list.
+- UNVERIFIED in a running shop: the `filterCmsContent` contract (the core passes
+  `['object' => <CMS page array>]` and keeps the `object` returned) is read from the
+  PrestaShop docs' call site, not exercised on a store.
 
 ### 1.4.1 — 2026-11-27 — Test connection no longer reports a wrong API key as connected
 
