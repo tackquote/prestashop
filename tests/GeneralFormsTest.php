@@ -187,8 +187,12 @@ $limit = ini_get('pcre.backtrack_limit');
 $jit = ini_get('pcre.jit');
 // JIT ignores the backtrack limit, so it is switched off for this one case. Restored in
 // `finally`, so a throw here cannot leave the rest of the run with a 1-step PCRE limit.
+// ini_get() answers false for pcre.jit on a PHP built without PCRE JIT: then there is no
+// JIT to switch off or restore, and the JIT half of the checks is skipped.
 try {
-    ini_set('pcre.jit', '0');
+    if ($jit !== false) {
+        ini_set('pcre.jit', '0');
+    }
     ini_set('pcre.backtrack_limit', '1');
     $pcreFail = ['object' => ['content' => '<p>[tackquote_form slug="contact-us"]</p>']];
     $pcreKept = $module->hookFilterCmsContent($pcreFail);
@@ -196,9 +200,11 @@ try {
     check('a PCRE failure keeps the CMS content as it was', $pcreKept === $pcreFail);
 } finally {
     ini_set('pcre.backtrack_limit', (string) $limit);
-    ini_set('pcre.jit', (string) $jit);
+    if ($jit !== false) {
+        ini_set('pcre.jit', $jit);
+    }
 }
-check('the PCRE settings are restored after the failure case', ini_get('pcre.backtrack_limit') === (string) $limit && ini_get('pcre.jit') === (string) $jit);
+check('the PCRE settings are restored after the failure case', ini_get('pcre.backtrack_limit') === $limit && ini_get('pcre.jit') === $jit);
 $plain = ['object' => ['content' => '<p>No code here</p>']];
 check('CMS content without the shortcode is untouched', $module->hookFilterCmsContent($plain) === $plain);
 check('unexpected CMS params are passed through', $module->hookFilterCmsContent(['x' => 1]) === ['x' => 1]);
