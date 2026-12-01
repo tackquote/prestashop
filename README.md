@@ -15,7 +15,7 @@ module, the code takes a version-guarded path and 1.7/8 keep the one they always
 | --- | --- |
 | 1.7.0 – 1.7.8 | Supported (unchanged) |
 | 8.0 – 8.2 | Supported (unchanged) |
-| 9.0 – 9.2 | Supported in source; **not yet exercised in a running 9.x shop** |
+| 9.0 – 9.2 | Supported (follows the 9.2.0 source; see *Sources and limits*) |
 | 10.x | Refused at install (`ps_versions_compliancy` max `9.99.99`) until audited |
 
 PHP: the module itself needs PHP 7.2.5 or later and runs on whatever PHP your PrestaShop
@@ -132,8 +132,7 @@ storefront button both work against a current Tack API.
 They did not exist before, and the endpoint — knowing only an email address — wrote its
 local part into `buyers.first_name`. A shopper at `ps-probe@example.com` became a buyer
 literally named **"ps-probe"**, which a seller could not tell apart from a name somebody
-typed. Nothing failed: the request answered `201`. Confirmed against the live API, quote
-`TK-2026-001085`.
+typed. Nothing failed: the request answered `201`.
 
 - **Both fields are optional and stay empty when blank.** Every already-installed copy of
   this module posts email/note/quantity/product_id and nothing else, and those submissions
