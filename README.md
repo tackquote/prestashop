@@ -68,6 +68,12 @@ This repository is source only. No PrestaShop Addons listing is claimed.
 6. Toggle "Show 'Request a Quote' button on product pages" and set the button
    label as desired.
 
+### Uninstalling
+
+Uninstall removes the module's settings, hooks and saved TackQuote forms list. A
+`[tackquote_form …]` shortcode you placed in a CMS page is not removed: once the module is
+gone it shows on that page as plain text, so remove it from the page before uninstalling.
+
 ## What's real today
 
 - **Module scaffold** (`tackquotes.php`, `config.xml`) — a standard installable
@@ -364,6 +370,8 @@ types reaches PrestaShop, and no front controller is added for it.
   finite height, clamped to 100 to 10,000 px.
 - **Upgrade:** `upgrade/upgrade-1.5.0.php` registers `displayTackQuoteForm` and
   `filterCmsContent` on shops that installed an earlier version. Uninstall removes the saved list.
+  A `[tackquote_form …]` shortcode left in a CMS page stays on that page as plain text after
+  uninstall, so remove it from the page before uninstalling.
 - The CMS shortcode follows the `filterCmsContent` contract in the PrestaShop
   documentation: the core passes `['object' => <CMS page array>]` and keeps the `object`
   returned. If the shortcode replacement fails, the page content is kept unchanged.

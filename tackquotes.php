@@ -261,7 +261,12 @@ class TackQuotes extends Module implements WidgetInterface
 
     /**
      * Why the General forms list could not be read, in the wording "Test connection" uses.
-     * Plain text: the template escapes it.
+     *
+     * Returns HTML, escaped exactly once: Module::trans() already passes the wording through
+     * htmlspecialchars(…, ENT_NOQUOTES) (classes/module/Module.php in PrestaShop 8.2.0), so
+     * the template prints it with nofilter; TackQuote's own message is stripped of markup and
+     * escaped here before it joins that wording. Escaping again in the template showed
+     * "Settings &gt; Developer" to the seller.
      *
      * @param int $status HTTP status, 0 when TackQuote did not answer
      * @param string $message TackQuote's own message
@@ -282,7 +287,7 @@ class TackQuotes extends Module implements WidgetInterface
 
         return sprintf(
             $this->trans('Could not connect to TackQuote: %s', [], 'Modules.Tackquotes.Admin'),
-            strip_tags((string) $message)
+            htmlspecialchars(strip_tags((string) $message), ENT_QUOTES, 'UTF-8')
         );
     }
 

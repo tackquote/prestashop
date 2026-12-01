@@ -136,6 +136,21 @@ check('a 401 reads like Test connection', strpos($module->generalFormsErrorMessa
 check('a 404 says the server does not list forms yet', strpos($module->generalFormsErrorMessage(404, 'x'), 'does not list General forms yet') !== false);
 check('TackQuote\'s message is stripped of markup', strpos($module->generalFormsErrorMessage(403, '<b>Plan</b> limit'), '<b>') === false);
 
+// Module::trans() escapes its wording in core (htmlspecialchars, ENT_NOQUOTES, PrestaShop 8.2.0
+// classes/module/Module.php); this subclass does the same so the once-escaped contract is real.
+$escaping = new class () extends TackQuotes {
+    public function trans($id, array $parameters = [], $domain = null, $locale = null)
+    {
+        return htmlspecialchars($id, ENT_NOQUOTES);
+    }
+};
+$keyMessage = $escaping->generalFormsErrorMessage(401, 'x');
+check('a 401 message is escaped exactly once', strpos($keyMessage, 'Settings &gt; Developer &gt; API keys') !== false && strpos($keyMessage, '&amp;gt;') === false);
+$hostile = $escaping->generalFormsErrorMessage(500, '<script>alert(1)</script> Limit "A & B" <reached>');
+check('TackQuote\'s message is escaped exactly once: no markup, & " < escaped', strpos($hostile, '<') === false && strpos($hostile, '&quot;A &amp; B&quot;') !== false && strpos($hostile, '&amp;amp;') === false && strpos($hostile, 'Could not connect to TackQuote: ') === 0);
+$tpl = (string) file_get_contents(__DIR__ . '/../views/templates/admin/general_forms.tpl');
+check('the template prints the list error without escaping it a second time', strpos($tpl, '{$tq_forms_error nofilter}') !== false && strpos($tpl, "{\$tq_forms_error|escape") === false);
+
 // --- storefront: saved list only, link re-checked ------------------------------
 check('an unknown slug renders nothing', TackGeneralForms::findSaved('nope', $api) === null);
 check('a malformed slug renders nothing', TackGeneralForms::findSaved('../x', $api) === null && TackGeneralForms::findSaved(['x'], $api) === null);
