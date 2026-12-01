@@ -401,7 +401,7 @@ No configuration, hook or database change; no `upgrade/upgrade-1.4.1.php` is nee
 
 PrestaShop 9.2.0 shipped on 2026-09-30, and the module refused to install on any 9.x
 shop. Every change below is version-guarded; 1.7 and 8 run the code they ran before.
-Not yet exercised in a running PrestaShop 9 shop (see *Not verified*).
+The 9.x support follows the 9.2.0 source (see *Sources and limits*).
 
 Upgrading from 1.3.x: Module Manager offers the update because `$this->version` and
 `config.xml` both say 1.4.0. No `upgrade/upgrade-1.4.0.php` ships, on purpose: this
