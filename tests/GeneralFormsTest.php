@@ -144,9 +144,11 @@ function tqRendered($text)
 }
 // 1.7.4 to 8.x: Module::trans() escapes with htmlspecialchars(…, ENT_NOQUOTES) (8.2.0 Module.php).
 $escapingTrans = new class () extends TackQuotes {
+    public $wording = null;
+
     public function trans($id, array $parameters = [], $domain = null, $locale = null)
     {
-        return htmlspecialchars($id, ENT_NOQUOTES);
+        return htmlspecialchars($this->wording !== null ? $this->wording : $id, ENT_NOQUOTES);
     }
 };
 // 9.0+ (and 1.7.0-1.7.3): Module::trans() returns the catalogue wording raw.
@@ -166,6 +168,18 @@ $rawTrans->wording = 'Clé refusée <script>alert(1)</script> & "voilà"';
 $shown = tqRendered($rawTrans->generalFormsErrorMessage(401, 'x'));
 check('9.x-style trans: a catalogue wording with <script> is shown as text, never markup', strpos($shown, '<') === false && strpos($shown, '&lt;script&gt;') !== false && strpos($shown, '&amp; &quot;voilà&quot;') !== false);
 $rawTrans->wording = null;
+foreach (['&lt;script&gt;alert(1)&lt;/script&gt; key refused', '<script>alert(1)</script> key refused'] as $hostileWording) {
+    $escapingTrans->wording = $hostileWording;
+    $shown = tqRendered($escapingTrans->generalFormsErrorMessage(401, 'x'));
+    check('8.x-style trans: a hostile catalogue wording renders with no "<" (' . $hostileWording . ')', strpos($shown, '<') === false && strpos($shown, 'key refused') !== false);
+}
+$escapingTrans->wording = null;
+foreach ([$escapingTrans, $rawTrans] as $tqStray) {
+    $tqStray->wording = '100% sure TackQuote did not answer: %s';
+    $shown = $tqStray->generalFormsErrorMessage(500, 'timeout');
+    check('a translated format with a stray "%" does not throw and is filled (' . get_class($tqStray) . ')', $shown === '100% sure TackQuote did not answer: timeout');
+    $tqStray->wording = null;
+}
 foreach ([$escapingTrans, $rawTrans] as $tqModule) {
     $shown = tqRendered($tqModule->generalFormsErrorMessage(500, '<script>alert(1)</script> Limit "A & B" <reached>'));
     check('a hostile TackQuote message is shown once-escaped with no markup (' . get_class($tqModule) . ')', strpos($shown, '<') === false && strpos($shown, '&quot;A &amp; B&quot;') !== false && strpos($shown, '&amp;amp;') === false && strpos($shown, 'Could not connect to TackQuote: ') === 0);

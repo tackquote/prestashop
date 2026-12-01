@@ -263,10 +263,13 @@ class TackQuotes extends Module implements WidgetInterface
      * Why the General forms list could not be read, in the wording "Test connection" uses.
      *
      * Returns PLAIN TEXT on every PrestaShop version; the template escapes it once.
-     * Module::trans() escapes its wording with htmlspecialchars(…, ENT_NOQUOTES) on 1.7.4 to
-     * 8.x (classes/module/Module.php in 8.2.0) but not on 1.7.0-1.7.3 or 9.0+, so each
-     * wording goes through htmlspecialchars_decode(…, ENT_NOQUOTES): the exact inverse where
-     * core escaped, a no-op where it did not. TackQuote's own message is stripped of markup.
+     * Module::trans() escapes its wording with htmlspecialchars(…, ENT_NOQUOTES) on some
+     * versions and paths and returns it raw on others (1.7.0.0, the legacy fallback for
+     * uncatalogued wording on 1.7.6-8.1, and 9.0+), so each wording goes through
+     * htmlspecialchars_decode(…, ENT_NOQUOTES): the exact inverse where core escaped, a
+     * no-op where it did not. TackQuote's own message is stripped of markup. A translated
+     * format is filled with str_replace('%s', …), so a stray "%" in a translation cannot
+     * throw.
      * Printing core's escaped wording through the template's escape showed
      * "Settings &gt; Developer"; printing it unescaped would trust the translation catalogue.
      *
@@ -287,7 +290,7 @@ class TackQuotes extends Module implements WidgetInterface
             return $this->plainText($this->trans('TackQuote answered the form list in a shape this module does not read. Update the module, or try again later.', [], 'Modules.Tackquotes.Admin'));
         }
 
-        return sprintf(
+        return $this->fillFormat(
             $this->plainText($this->trans('Could not connect to TackQuote: %s', [], 'Modules.Tackquotes.Admin')),
             strip_tags((string) $message)
         );
@@ -295,8 +298,10 @@ class TackQuotes extends Module implements WidgetInterface
 
     /**
      * A translated wording as plain text on every version (see generalFormsErrorMessage()):
-     * undoes the ENT_NOQUOTES escaping Module::trans() adds on 1.7.4 to 8.x, a no-op where it
-     * adds none. The literal trans() calls stay in place for the translation extractor.
+     * undoes the ENT_NOQUOTES escaping Module::trans() adds on the versions and paths that
+     * escape, a no-op on those that return it raw (1.7.0.0, the legacy fallback for
+     * uncatalogued wording on 1.7.6-8.1, and 9.0+). The literal trans() calls stay in place
+     * for the translation extractor.
      *
      * @param string $translated
      *
@@ -305,6 +310,34 @@ class TackQuotes extends Module implements WidgetInterface
     protected function plainText($translated)
     {
         return htmlspecialchars_decode((string) $translated, ENT_NOQUOTES);
+    }
+
+    /**
+     * A translated wording as HTML, escaped exactly once on every version: for
+     * displayError()/displayWarning()/displayConfirmation(), which print their argument as
+     * HTML without escaping it (classes/module/Module.php, 8.2.0 and 9.0.0).
+     *
+     * @param string $translated
+     *
+     * @return string
+     */
+    protected function htmlText($translated)
+    {
+        return htmlspecialchars($this->plainText($translated), ENT_QUOTES, 'UTF-8');
+    }
+
+    /**
+     * Fills the "%s" of a translated format. str_replace, not sprintf: a translation with a
+     * stray "%" (such as "100%") would make sprintf throw.
+     *
+     * @param string $format
+     * @param string $value
+     *
+     * @return string
+     */
+    protected function fillFormat($format, $value)
+    {
+        return str_replace('%s', (string) $value, (string) $format);
     }
 
     /**
@@ -418,10 +451,10 @@ class TackQuotes extends Module implements WidgetInterface
 
         $errors = [];
         if ($apiUrl === '' || !Validate::isAbsoluteUrl($apiUrl)) {
-            $errors[] = $this->trans('Please enter a valid TackQuote API URL (e.g. https://api.tackquote.com/v1).', [], 'Modules.Tackquotes.Admin');
+            $errors[] = $this->htmlText($this->trans('Please enter a valid TackQuote API URL (e.g. https://api.tackquote.com/v1).', [], 'Modules.Tackquotes.Admin'));
         }
         if ($buttonLabel === '') {
-            $errors[] = $this->trans('Button label cannot be empty.', [], 'Modules.Tackquotes.Admin');
+            $errors[] = $this->htmlText($this->trans('Button label cannot be empty.', [], 'Modules.Tackquotes.Admin'));
         }
 
         // Refuse the combination rather than saving a switch that silently does
@@ -433,22 +466,22 @@ class TackQuotes extends Module implements WidgetInterface
             : (string) Configuration::get(self::CONFIG_API_KEY);
 
         if ($quoteOnly && ($keyAfterSave === '' || !$enableWidget)) {
-            $errors[] = $this->trans(
+            $errors[] = $this->htmlText($this->trans(
                 'Quote-only mode needs a saved TackQuote API key and the "Request a Quote" button switched on — otherwise disabling "Add to cart" would leave shoppers with no way to transact.',
                 [],
                 'Modules.Tackquotes.Admin'
-            );
+            ));
         }
 
         // An empty group list under the "specific groups" scope is a half-finished
         // configuration, not "everyone". TackQuoteOnlyMode::applies() already refuses
         // to engage on it; say so at save time instead of letting it look applied.
         if ($quoteOnly && $quoteOnlyScope === TackQuoteOnlyMode::SCOPE_GROUPS && empty($quoteOnlyGroups)) {
-            $errors[] = $this->trans(
+            $errors[] = $this->htmlText($this->trans(
                 'Select at least one customer group, or change the scope to "Everyone".',
                 [],
                 'Modules.Tackquotes.Admin'
-            );
+            ));
         }
 
         if (!empty($errors)) {
@@ -468,7 +501,7 @@ class TackQuotes extends Module implements WidgetInterface
         Configuration::updateValue(self::CONFIG_QUOTE_ONLY_GROUPS, implode(',', $quoteOnlyGroups));
         Configuration::updateValue(self::CONFIG_QUOTE_ONLY_PRICES, $quoteOnlyPrices);
 
-        return $this->displayConfirmation($this->trans('TackQuote settings saved.', [], 'Modules.Tackquotes.Admin'));
+        return $this->displayConfirmation($this->htmlText($this->trans('TackQuote settings saved.', [], 'Modules.Tackquotes.Admin')));
     }
 
     /**
@@ -487,29 +520,30 @@ class TackQuotes extends Module implements WidgetInterface
 
         switch ($check['result']) {
             case TackApiClient::CONNECTION_OK:
-                return $this->displayConfirmation($this->trans('Connected to TackQuote successfully.', [], 'Modules.Tackquotes.Admin'));
+                return $this->displayConfirmation($this->htmlText($this->trans('Connected to TackQuote successfully.', [], 'Modules.Tackquotes.Admin')));
             case TackApiClient::CONNECTION_KEY_REJECTED:
                 return $this->displayError(
-                    $this->trans('TackQuote rejected this API key. Check it in TackQuote under Settings > Developer > API keys.', [], 'Modules.Tackquotes.Admin')
+                    $this->htmlText($this->trans('TackQuote rejected this API key. Check it in TackQuote under Settings > Developer > API keys.', [], 'Modules.Tackquotes.Admin'))
                 );
             case TackApiClient::CONNECTION_KEY_UNCHECKED:
                 return $this->displayWarning(
-                    $this->trans('TackQuote is reachable, but the API key could not be checked. Try again in a few minutes.', [], 'Modules.Tackquotes.Admin')
+                    $this->htmlText($this->trans('TackQuote is reachable, but the API key could not be checked. Try again in a few minutes.', [], 'Modules.Tackquotes.Admin'))
                 );
             case TackApiClient::CONNECTION_WRONG_ADDRESS:
                 // The ping 404'd and TackQuote's own /health answered at that host: the
                 // API URL setting is wrong (usually missing /v1), so "try again" never helps.
                 return $this->displayError(
-                    $this->trans('TackQuote answered, but not at the API address: check the TackQuote API URL setting (it should end in /v1).', [], 'Modules.Tackquotes.Admin')
+                    $this->htmlText($this->trans('TackQuote answered, but not at the API address: check the TackQuote API URL setting (it should end in /v1).', [], 'Modules.Tackquotes.Admin'))
                 );
             default:
                 // displayError() prints its argument as HTML, and this text came from
                 // whatever host the merchant typed into "TackQuote API URL" (or from a
                 // TackQuote 403 such as the plan-limit sentence). Tools::safeOutput()
-                // strips tags and HTML-escapes it (PrestaShop core, 1.7.0.0 through 9).
+                // strips tags and HTML-escapes it (PrestaShop core, 1.7.0.0 through 9);
+                // the wording is escaped once by htmlText().
                 return $this->displayError(
-                    sprintf(
-                        $this->trans('Could not connect to TackQuote: %s', [], 'Modules.Tackquotes.Admin'),
+                    $this->fillFormat(
+                        $this->htmlText($this->trans('Could not connect to TackQuote: %s', [], 'Modules.Tackquotes.Admin')),
                         Tools::safeOutput($check['message'])
                     )
                 );
@@ -570,7 +604,7 @@ class TackQuotes extends Module implements WidgetInterface
                         'label' => $this->trans('TackQuote API Key', [], 'Modules.Tackquotes.Admin'),
                         'name' => self::CONFIG_API_KEY,
                         'desc' => $this->maskedApiKey()
-                            ? sprintf($this->trans('Saved key: %s. Leave unchanged to keep it, or paste a new key to replace it.', [], 'Modules.Tackquotes.Admin'), $this->maskedApiKey())
+                            ? $this->fillFormat($this->trans('Saved key: %s. Leave unchanged to keep it, or paste a new key to replace it.', [], 'Modules.Tackquotes.Admin'), $this->maskedApiKey())
                             : $this->trans('Create an API key in TackQuote under Settings > Developer > API Keys.', [], 'Modules.Tackquotes.Admin'),
                         'required' => false,
                     ],

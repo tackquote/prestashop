@@ -567,6 +567,38 @@ function adminTestConnection($ping, $health = 'default', $baseUrl = 'https://api
     return $module->runTestConnection();
 }
 
+// displayError()/displayWarning()/displayConfirmation() print their argument as HTML
+// without escaping (Module.php, 8.2.0 and 9.0.0): the wording must arrive escaped exactly
+// once, whether core's trans() escaped it (1.7.4 to 8.x) or not (9.0+).
+class EscapingTransProbe extends ProbeConnectionModule
+{
+    public static $wording = null;
+
+    public function trans($id, array $parameters = [], $domain = null, $locale = null)
+    {
+        return htmlspecialchars(self::$wording !== null ? self::$wording : $id, ENT_NOQUOTES);
+    }
+}
+
+class RawTransProbe extends ProbeConnectionModule
+{
+    public static $wording = null;
+
+    public function trans($id, array $parameters = [], $domain = null, $locale = null)
+    {
+        return self::$wording !== null ? self::$wording : $id;
+    }
+}
+
+function adminTestConnectionWith($class, $ping)
+{
+    ProbeConnectionModule::$client = scriptedClient($ping);
+    makeModule();
+    $module = new $class();
+
+    return $module->runTestConnection();
+}
+
 $pingOnly = ['GET /integrations/prestashop/ping'];
 $withHealth = ['GET /integrations/prestashop/ping', 'GET /health'];
 
@@ -635,6 +667,19 @@ check('wrong address -> legacy testConnection() names the API URL setting',
 $html = adminTestConnection([404, $fix['404']], 'default', $noV1);
 check('admin: API URL without /v1 -> the "not at the API address" error, not "try again"',
     $html === 'ERROR:' . $wrongAddressText);
+
+foreach (['EscapingTransProbe', 'RawTransProbe'] as $probe) {
+    $html = adminTestConnectionWith($probe, [401, $fix['401']]);
+    check("admin ($probe): the rejected-key wording is escaped exactly once",
+        strpos($html, 'Settings &gt; Developer &gt; API keys') !== false && strpos($html, '&amp;gt;') === false);
+    $probe::$wording = '<script>alert(1)</script> key refused';
+    $html = adminTestConnectionWith($probe, [401, $fix['401']]);
+    check("admin ($probe): a hostile catalogue wording is printed as text", strpos($html, '<script') === false && strpos($html, '&lt;script&gt;') !== false);
+    $probe::$wording = '100% sure: %s';
+    $html = adminTestConnectionWith($probe, [403, $fix['403_plan']]);
+    check("admin ($probe): a stray \"%\" in the translated format does not throw", strpos($html, 'ERROR:100% sure: You have reached your plan limit') === 0);
+    $probe::$wording = null;
+}
 
 $wrongPath = 'https://api.tackquote.com/api/v1';
 $rootHealth = 'https://api.tackquote.com/health';
