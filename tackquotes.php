@@ -262,11 +262,13 @@ class TackQuotes extends Module implements WidgetInterface
     /**
      * Why the General forms list could not be read, in the wording "Test connection" uses.
      *
-     * Returns HTML, escaped exactly once: Module::trans() already passes the wording through
-     * htmlspecialchars(…, ENT_NOQUOTES) (classes/module/Module.php in PrestaShop 8.2.0), so
-     * the template prints it with nofilter; TackQuote's own message is stripped of markup and
-     * escaped here before it joins that wording. Escaping again in the template showed
-     * "Settings &gt; Developer" to the seller.
+     * Returns PLAIN TEXT on every PrestaShop version; the template escapes it once.
+     * Module::trans() escapes its wording with htmlspecialchars(…, ENT_NOQUOTES) on 1.7.4 to
+     * 8.x (classes/module/Module.php in 8.2.0) but not on 1.7.0-1.7.3 or 9.0+, so each
+     * wording goes through htmlspecialchars_decode(…, ENT_NOQUOTES): the exact inverse where
+     * core escaped, a no-op where it did not. TackQuote's own message is stripped of markup.
+     * Printing core's escaped wording through the template's escape showed
+     * "Settings &gt; Developer"; printing it unescaped would trust the translation catalogue.
      *
      * @param int $status HTTP status, 0 when TackQuote did not answer
      * @param string $message TackQuote's own message
@@ -276,19 +278,33 @@ class TackQuotes extends Module implements WidgetInterface
     public function generalFormsErrorMessage($status, $message)
     {
         if ($status === 401) {
-            return $this->trans('TackQuote rejected this API key. Check it in TackQuote under Settings > Developer > API keys.', [], 'Modules.Tackquotes.Admin');
+            return $this->plainText($this->trans('TackQuote rejected this API key. Check it in TackQuote under Settings > Developer > API keys.', [], 'Modules.Tackquotes.Admin'));
         }
         if ($status === 404) {
-            return $this->trans('This TackQuote server does not list General forms yet. Try again after TackQuote is updated.', [], 'Modules.Tackquotes.Admin');
+            return $this->plainText($this->trans('This TackQuote server does not list General forms yet. Try again after TackQuote is updated.', [], 'Modules.Tackquotes.Admin'));
         }
         if ($message === 'shape') {
-            return $this->trans('TackQuote answered the form list in a shape this module does not read. Update the module, or try again later.', [], 'Modules.Tackquotes.Admin');
+            return $this->plainText($this->trans('TackQuote answered the form list in a shape this module does not read. Update the module, or try again later.', [], 'Modules.Tackquotes.Admin'));
         }
 
         return sprintf(
-            $this->trans('Could not connect to TackQuote: %s', [], 'Modules.Tackquotes.Admin'),
-            htmlspecialchars(strip_tags((string) $message), ENT_QUOTES, 'UTF-8')
+            $this->plainText($this->trans('Could not connect to TackQuote: %s', [], 'Modules.Tackquotes.Admin')),
+            strip_tags((string) $message)
         );
+    }
+
+    /**
+     * A translated wording as plain text on every version (see generalFormsErrorMessage()):
+     * undoes the ENT_NOQUOTES escaping Module::trans() adds on 1.7.4 to 8.x, a no-op where it
+     * adds none. The literal trans() calls stay in place for the translation extractor.
+     *
+     * @param string $translated
+     *
+     * @return string
+     */
+    protected function plainText($translated)
+    {
+        return htmlspecialchars_decode((string) $translated, ENT_NOQUOTES);
     }
 
     /**

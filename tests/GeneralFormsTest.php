@@ -136,20 +136,40 @@ check('a 401 reads like Test connection', strpos($module->generalFormsErrorMessa
 check('a 404 says the server does not list forms yet', strpos($module->generalFormsErrorMessage(404, 'x'), 'does not list General forms yet') !== false);
 check('TackQuote\'s message is stripped of markup', strpos($module->generalFormsErrorMessage(403, '<b>Plan</b> limit'), '<b>') === false);
 
-// Module::trans() escapes its wording in core (htmlspecialchars, ENT_NOQUOTES, PrestaShop 8.2.0
-// classes/module/Module.php); this subclass does the same so the once-escaped contract is real.
-$escaping = new class () extends TackQuotes {
+// What the seller sees is the template's escape (|escape:'html':'UTF-8') of what
+// generalFormsErrorMessage() returns, whatever core's Module::trans() does with the wording.
+function tqRendered($text)
+{
+    return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
+}
+// 1.7.4 to 8.x: Module::trans() escapes with htmlspecialchars(…, ENT_NOQUOTES) (8.2.0 Module.php).
+$escapingTrans = new class () extends TackQuotes {
     public function trans($id, array $parameters = [], $domain = null, $locale = null)
     {
         return htmlspecialchars($id, ENT_NOQUOTES);
     }
 };
-$keyMessage = $escaping->generalFormsErrorMessage(401, 'x');
-check('a 401 message is escaped exactly once', strpos($keyMessage, 'Settings &gt; Developer &gt; API keys') !== false && strpos($keyMessage, '&amp;gt;') === false);
-$hostile = $escaping->generalFormsErrorMessage(500, '<script>alert(1)</script> Limit "A & B" <reached>');
-check('TackQuote\'s message is escaped exactly once: no markup, & " < escaped', strpos($hostile, '<') === false && strpos($hostile, '&quot;A &amp; B&quot;') !== false && strpos($hostile, '&amp;amp;') === false && strpos($hostile, 'Could not connect to TackQuote: ') === 0);
-$tpl = (string) file_get_contents(__DIR__ . '/../views/templates/admin/general_forms.tpl');
-check('the template prints the list error without escaping it a second time', strpos($tpl, '{$tq_forms_error nofilter}') !== false && strpos($tpl, "{\$tq_forms_error|escape") === false);
+// 9.0+ (and 1.7.0-1.7.3): Module::trans() returns the catalogue wording raw.
+$rawTrans = new class () extends TackQuotes {
+    public $wording = null;
+
+    public function trans($id, array $parameters = [], $domain = null, $locale = null)
+    {
+        return $this->wording !== null ? $this->wording : $id;
+    }
+};
+$shown = tqRendered($escapingTrans->generalFormsErrorMessage(401, 'x'));
+check('8.x-style trans: "Settings > Developer" is shown escaped exactly once', strpos($shown, 'Settings &gt; Developer &gt; API keys') !== false && strpos($shown, '&amp;gt;') === false);
+$shown = tqRendered($rawTrans->generalFormsErrorMessage(401, 'x'));
+check('9.x-style trans: the same wording is shown escaped exactly once', strpos($shown, 'Settings &gt; Developer &gt; API keys') !== false && strpos($shown, '&amp;gt;') === false);
+$rawTrans->wording = 'Clé refusée <script>alert(1)</script> & "voilà"';
+$shown = tqRendered($rawTrans->generalFormsErrorMessage(401, 'x'));
+check('9.x-style trans: a catalogue wording with <script> is shown as text, never markup', strpos($shown, '<') === false && strpos($shown, '&lt;script&gt;') !== false && strpos($shown, '&amp; &quot;voilà&quot;') !== false);
+$rawTrans->wording = null;
+foreach ([$escapingTrans, $rawTrans] as $tqModule) {
+    $shown = tqRendered($tqModule->generalFormsErrorMessage(500, '<script>alert(1)</script> Limit "A & B" <reached>'));
+    check('a hostile TackQuote message is shown once-escaped with no markup (' . get_class($tqModule) . ')', strpos($shown, '<') === false && strpos($shown, '&quot;A &amp; B&quot;') !== false && strpos($shown, '&amp;amp;') === false && strpos($shown, 'Could not connect to TackQuote: ') === 0);
+}
 
 // --- storefront: saved list only, link re-checked ------------------------------
 check('an unknown slug renders nothing', TackGeneralForms::findSaved('nope', $api) === null);
@@ -179,13 +199,11 @@ check('template: src, id and title escaped', strpos($tpl, "{\$tq_form.embed_url|
     && strpos($tpl, "{\$tq_form.title|escape:'html':'UTF-8'}") !== false);
 check('template: only the listener is unfiltered', substr_count($tpl, 'nofilter') === 1 && strpos($tpl, '{$tq_form.listener nofilter}') !== false);
 $adminTpl = file_get_contents(__DIR__ . '/../views/templates/admin/general_forms.tpl');
-preg_match_all('/\{\$[a-z_]+(?:\.[a-z_]+)?(?!\|)[^}]*\}/', $adminTpl, $outputs);
+preg_match_all('/\{\$[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)?(?!\|)[^}]*\}/', $adminTpl, $outputs);
 $unescaped = array_filter($outputs[0], function ($o) {
     return strpos($o, '|escape:') === false;
 });
-// The one exception is the list error: generalFormsErrorMessage() returns it escaped once
-// (Module::trans() escapes the wording), so the template must not escape it again.
-check('admin template escapes every output except the once-escaped list error', array_values($unescaped) === ['{$tq_forms_error nofilter}']);
+check('admin template escapes every output', $unescaped === []);
 
 // --- widget, hook and CMS shortcode -------------------------------------------
 Configuration::updateValue(TackGeneralForms::CONFIG_FORMS, json_encode([['id' => 'x', 'name' => 'Contact', 'slug' => 'contact-us', 'embedUrl' => $ok]]));

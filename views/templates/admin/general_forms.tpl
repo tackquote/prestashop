@@ -1,7 +1,6 @@
 {*
  * "TackQuote forms" panel on the Configure page (1.5.0): the seller's General forms and the
- * snippet that places each one. Everything is escaped here, except the list error, which
- * TackQuotes::generalFormsErrorMessage() returns already escaped once.
+ * snippet that places each one. Everything is escaped here.
  *
  * @license GPL-2.0-or-later
  *}
@@ -13,8 +12,7 @@
         {l s='Show a form you built in TackQuote (Forms) on your store. The form opens from TackQuote inside the page, and TackQuote checks and receives every submission.' d='Modules.Tackquotes.Admin'}
     </p>
     {if $tq_forms_error}
-        {* Escaped once in TackQuotes::generalFormsErrorMessage() (Module::trans() escapes the wording). *}
-        <div class="alert alert-warning">{$tq_forms_error nofilter}</div>
+        <div class="alert alert-warning">{$tq_forms_error|escape:'html':'UTF-8'}</div>
     {/if}
     {if $tq_forms}
         <table class="table">
