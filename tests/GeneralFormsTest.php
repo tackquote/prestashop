@@ -183,7 +183,9 @@ preg_match_all('/\{\$[a-z_]+(?:\.[a-z_]+)?(?!\|)[^}]*\}/', $adminTpl, $outputs);
 $unescaped = array_filter($outputs[0], function ($o) {
     return strpos($o, '|escape:') === false;
 });
-check('admin template escapes every output', $unescaped === []);
+// The one exception is the list error: generalFormsErrorMessage() returns it escaped once
+// (Module::trans() escapes the wording), so the template must not escape it again.
+check('admin template escapes every output except the once-escaped list error', array_values($unescaped) === ['{$tq_forms_error nofilter}']);
 
 // --- widget, hook and CMS shortcode -------------------------------------------
 Configuration::updateValue(TackGeneralForms::CONFIG_FORMS, json_encode([['id' => 'x', 'name' => 'Contact', 'slug' => 'contact-us', 'embedUrl' => $ok]]));
