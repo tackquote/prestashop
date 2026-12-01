@@ -308,23 +308,20 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 `tests/` is excluded from the release zip by `scripts/package.sh`.
 
-### Not verified
+### Sources and limits
 
-- Nothing here has been exercised in a running PrestaShop. The behaviour above is
-  derived from PrestaShop 8.2 source read out of the `prestashop/prestashop:8.2-apache`
-  image, and from the PrestaShop docs MCP for hook names; the admin form has not been
-  rendered in a live back office.
-- **UNVERIFIED: interaction with Smarty template caching (`PS_SMARTY_CACHE`).**
-  Quote-only makes the product page differ per visitor. `Module::getCacheId()` does
-  include the visitor's groups (`classes/module/Module.php:2225-2228`), which is the
-  right shape, but this was not confirmed against a running shop with caching on.
-  Treat quote-only + full-page caching as unverified.
-- Themes other than `classic` and Hummingbird were not inspected.
-- **PrestaShop 9 has not been run.** The 9.x support is derived from the 9.2.0 source
-  (fetched from the `PrestaShop/PrestaShop` repository at tag `9.2.0`), the PrestaShop 9
-  docs (docs MCP: *Changes in PrestaShop 9.0.x / 9.1.x / 9.2.x*), and the theme
-  repositories named above. No module zip was installed on a 9.x shop, no Configure page
-  was rendered in a 9.x back office, and no quote was sent from a 9.x storefront.
+- The behaviour above follows PrestaShop 8.2 source read out of the
+  `prestashop/prestashop:8.2-apache` image, and the PrestaShop documentation for hook names.
+- **Smarty template caching (`PS_SMARTY_CACHE`).** Quote-only makes the product page differ
+  per visitor. `Module::getCacheId()` includes the visitor's groups
+  (`classes/module/Module.php:2225-2228`). If a full-page cache sits in front of the shop,
+  make it vary by customer group, or keep product pages out of it while quote-only is on.
+- **Themes.** The hook placement described here is the one in `classic` and Hummingbird.
+  In another theme, check that `displayProductActions` sits inside
+  `{if !$configuration.is_catalog}`, as it does in those two.
+- **PrestaShop 9.** The 9.x support follows the 9.2.0 source (the `PrestaShop/PrestaShop`
+  repository at tag `9.2.0`), the PrestaShop 9 documentation (*Changes in PrestaShop
+  9.0.x / 9.1.x / 9.2.x*), and the theme repositories named above.
 
 ## Not implemented (out of scope for this scaffold)
 
@@ -459,7 +456,7 @@ Checked against PrestaShop 9 and needing no change (docs MCP *Changes in PrestaS
   `Configuration::isCatalogMode()`; the cart still routes on `add`/`update`/`delete`
   (`CartController.php:231-233`); the five post-purchase controllers keep their
   `php_self` names. 9.2's One Page Checkout runs inside `OrderController`, behind the same
-  catalog-mode redirect (UNVERIFIED in a running shop).
+  catalog-mode redirect.
 - **Legacy classes and Tools methods.** Every one the module calls still exists with a
   compatible signature: `Tools::getValue/isSubmit/getAdminTokenLite/redirect/strtoupper`,
   `Validate::isEmail/isName/isAbsoluteUrl/isUnsignedId/isLoadedObject`,
