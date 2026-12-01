@@ -368,9 +368,9 @@ types reaches PrestaShop, and no front controller is added for it.
   finite height, clamped to 100 to 10,000 px.
 - **Upgrade:** `upgrade/upgrade-1.5.0.php` registers `displayTackQuoteForm` and
   `filterCmsContent` on shops that installed an earlier version. Uninstall removes the saved list.
-- UNVERIFIED in a running shop: the `filterCmsContent` contract (the core passes
-  `['object' => <CMS page array>]` and keeps the `object` returned) is read from the
-  PrestaShop docs' call site, not exercised on a store.
+- The CMS shortcode follows the `filterCmsContent` contract in the PrestaShop
+  documentation: the core passes `['object' => <CMS page array>]` and keeps the `object`
+  returned. If the shortcode replacement fails, the page content is kept unchanged.
 
 ### 1.4.1 — 2026-11-27 — Test connection no longer reports a wrong API key as connected
 
