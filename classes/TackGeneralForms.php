@@ -9,8 +9,8 @@
  * lets the connected store's own address frame it. Nothing a visitor types reaches
  * PrestaShop, and the module adds no front controller for it.
  *
- * The list comes from `GET /integrations/prestashop/general-forms` (UNVERIFIED until the
- * TackQuote side ships; contract `{forms: [{id, name, slug, embedUrl}]}`), asked only from
+ * The list comes from `GET /integrations/prestashop/general-forms` (contract
+ * `{forms: [{id, name, slug, embedUrl}]}`, checked against TackQuote's live route), asked only from
  * the module's Configure page, at most once in five minutes. Each successful read is SAVED
  * (Configuration TACKQUOTES_GENERAL_FORMS) and the storefront renders a form by its slug
  * from that saved list, so a shopper's page never waits on TackQuote. A form removed in

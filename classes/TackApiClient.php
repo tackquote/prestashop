@@ -318,8 +318,8 @@ class TackApiClient
     /**
      * The seller's TackQuote General forms (1.5.0): `{forms: [{id, name, slug, embedUrl}]}`.
      *
-     * UNVERIFIED until the TackQuote side of `GET /integrations/prestashop/general-forms`
-     * ships (contract from the TackQuote team). Asked only from the Configure page, through
+     * `GET /integrations/prestashop/general-forms`, checked against TackQuote's live route.
+     * Asked only from the Configure page, through
      * TackGeneralForms::refresh(); never on a shopper's request.
      *
      * @return array{status: int, data: array, error: string|null}

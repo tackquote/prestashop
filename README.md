@@ -120,8 +120,7 @@ storefront button both work against a current Tack API.
   Response: `{ id, quoteNumber, portalUrl, company, awaitingApproval }`
 - `GET /integrations/prestashop/general-forms` (since 1.5.0) → `{ forms: [{ id, name, slug,
   embedUrl }] }`. Asked only from the Configure page ("TackQuote forms on your pages"), at most
-  once in five minutes or when *Refresh the form list* is pressed. UNVERIFIED until the
-  TackQuote side ships.
+  once in five minutes or when *Refresh the form list* is pressed.
 - `POST /integrations/prestashop/order-sync` → exists, but this module does not push orders
   (no order hook is wired up, unlike the WooCommerce plugin's `Tack_Order_Sync`), so it is
   only relevant if order-push-from-storefront is wanted later.
@@ -344,7 +343,7 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 ## Changelog
 
-### 1.5.0 — 2026-11-27 — Your TackQuote forms on your pages
+### 1.5.0 — 2026-12-01 — Your TackQuote forms on your pages
 
 A General form is a form you build in TackQuote under Forms, for any purpose. This module
 now shows one on your store by framing its hosted page from the TackQuote website, which
