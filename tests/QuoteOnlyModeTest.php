@@ -370,6 +370,29 @@ check(
     $module->hookDisplayProductAdditionalInfo($product) !== ''
 );
 check('quote-only: CTA marked as quote-only in the template vars', !empty($module->context->smarty->assigned['tackquotes_quote_only']));
+
+// The two messages the script shows are handed over as plain text and escaped once by
+// the template: {l} returns its translation unescaped (smartyTranslate, 8.2.0 and 9.0.0),
+// and the old `d='…'|escape` escaped the domain name, not the output.
+class EscapingTransWidgetModule extends TestableTackQuotes
+{
+    public function trans($id, array $parameters = [], $domain = null, $locale = null)
+    {
+        return htmlspecialchars('"' . $id . '" & <more>', ENT_NOQUOTES);
+    }
+}
+makeModule();
+$escWidget = new EscapingTransWidgetModule();
+runGuard($escWidget, 'product', ['id_product' => 7]);
+$escWidget->hookDisplayProductActions($product);
+check('CTA messages reach the template as plain text even when trans() escapes (8.x)',
+    ($escWidget->context->smarty->assigned['tackquotes_msg_success'] ?? null) === '"Quote request sent. Check your email for a link to the quote." & <more>'
+        && ($escWidget->context->smarty->assigned['tackquotes_msg_network_error'] ?? null) === '"Could not reach TackQuote. Please try again." & <more>');
+$buttonTpl = (string) file_get_contents(__DIR__ . '/../views/templates/hook/quote_button.tpl');
+check('CTA template escapes both message attributes once, from variables, never an {l} inside an attribute',
+    strpos($buttonTpl, 'data-msg-success="{$tackquotes_msg_success|escape:\'html\':\'UTF-8\'}"') !== false
+        && strpos($buttonTpl, 'data-msg-network-error="{$tackquotes_msg_network_error|escape:\'html\':\'UTF-8\'}"') !== false
+        && preg_match('/="[^"]*\{l /', $buttonTpl) === 0);
 check(
     'quote-only: CTA is not emitted twice',
     $module->hookDisplayProductAdditionalInfo($product) === ''
@@ -556,6 +579,11 @@ class ProbeConnectionModule extends TestableTackQuotes
     {
         return $this->processTestConnection();
     }
+
+    public function runSettingsForm()
+    {
+        return $this->processSettingsForm();
+    }
 }
 
 function adminTestConnection($ping, $health = 'default', $baseUrl = 'https://api.tackquote.com/v1')
@@ -590,9 +618,9 @@ class RawTransProbe extends ProbeConnectionModule
     }
 }
 
-function adminTestConnectionWith($class, $ping)
+function adminTestConnectionWith($class, $ping, $baseUrl = 'https://api.tackquote.com/v1')
 {
-    ProbeConnectionModule::$client = scriptedClient($ping);
+    ProbeConnectionModule::$client = scriptedClient($ping, 'default', $baseUrl);
     makeModule();
     $module = new $class();
 
@@ -679,6 +707,41 @@ foreach (['EscapingTransProbe', 'RawTransProbe'] as $probe) {
     $html = adminTestConnectionWith($probe, [403, $fix['403_plan']]);
     check("admin ($probe): a stray \"%\" in the translated format does not throw", strpos($html, 'ERROR:100% sure: You have reached your plan limit') === 0);
     $probe::$wording = null;
+}
+
+// Every Test connection branch prints a hostile catalogue wording as text, under either trans().
+$branches = [
+    'ok' => [[200, $fix['ping_ok']], 'https://api.tackquote.com/v1'],
+    'key unchecked' => [[500, $fix['500']], 'https://api.tackquote.com/v1'],
+    'wrong address' => [[404, $fix['404']], 'https://api.tackquote.com'],
+    'rejected' => [[401, $fix['401']], 'https://api.tackquote.com/v1'],
+    'default' => [[403, $fix['403_plan']], 'https://api.tackquote.com/v1'],
+];
+foreach (['EscapingTransProbe', 'RawTransProbe'] as $probe) {
+    $probe::$wording = '<script>alert(1)</script> "x" & y';
+    foreach ($branches as $branch => $args) {
+        $html = adminTestConnectionWith($probe, $args[0], $args[1]);
+        check("admin ($probe, $branch): a hostile wording is escaped exactly once",
+            strpos($html, '<script') === false && strpos($html, '&lt;script&gt;') !== false
+                && strpos($html, '&quot;x&quot; &amp; y') !== false && strpos($html, '&amp;amp;') === false);
+    }
+    $probe::$wording = null;
+}
+
+// The settings form's four refusals at once, escaped exactly once under either trans().
+foreach (['EscapingTransProbe', 'RawTransProbe'] as $probe) {
+    makeModule();
+    Tools::$request = [
+        TackQuotes::CONFIG_API_URL => '',
+        TackQuotes::CONFIG_API_KEY => '',
+        TackQuotes::CONFIG_BUTTON_LABEL => '',
+        TackQuotes::CONFIG_ENABLE_WIDGET => 0,
+        TackQuotes::CONFIG_QUOTE_ONLY => 1,
+        TackQuotes::CONFIG_QUOTE_ONLY_SCOPE => TackQuoteOnlyMode::SCOPE_GROUPS,
+    ];
+    $settings = (new $probe())->runSettingsForm();
+    check("admin ($probe): all four settings refusals, joined by <br />", strpos($settings, 'ERROR:') === 0 && substr_count($settings, '<br />') === 3);
+    check("admin ($probe): quotes in a refusal escaped exactly once", strpos($settings, '&quot;Everyone&quot;') !== false && strpos($settings, '&amp;quot;') === false);
 }
 
 $wrongPath = 'https://api.tackquote.com/api/v1';

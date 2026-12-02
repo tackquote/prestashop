@@ -178,6 +178,8 @@ foreach ([$escapingTrans, $rawTrans] as $tqStray) {
     $tqStray->wording = '100% sure TackQuote did not answer: %s';
     $shown = $tqStray->generalFormsErrorMessage(500, 'timeout');
     check('a translated format with a stray "%" does not throw and is filled (' . get_class($tqStray) . ')', $shown === '100% sure TackQuote did not answer: timeout');
+    $tqStray->wording = 'Échec de la connexion (%1$s)';
+    check('a translated %1$s format is filled (' . get_class($tqStray) . ')', $tqStray->generalFormsErrorMessage(500, 'timeout') === 'Échec de la connexion (timeout)');
     $tqStray->wording = null;
 }
 foreach ([$escapingTrans, $rawTrans] as $tqModule) {
@@ -203,6 +205,9 @@ check('listener checks the source window', strpos($vars['listener'], 'e.source!=
 check('listener checks the type', strpos($vars['listener'], 'd.type!=="tackquote:form-height"') !== false);
 check('listener accepts only a finite number', strpos($vars['listener'], 'typeof h!=="number"||!isFinite(h)') !== false);
 check('listener clamps to 100..10000', strpos($vars['listener'], 'Math.min(10000,Math.max(100,') !== false);
+check('the first height message lifts the initial min-height, so a short form can shrink below it',
+    strpos($vars['listener'], 'f.style.minHeight="0";f.style.height=Math.min(10000,Math.max(100,') !== false
+        && strpos($vars['listener'], 'f.style.minHeight="0"') > strpos($vars['listener'], 'typeof h!=="number"||!isFinite(h)'));
 check('listener cannot end its script element', strpos($vars['listener'], '</') === false);
 
 $tpl = file_get_contents(__DIR__ . '/../views/templates/hook/general_form.tpl');
