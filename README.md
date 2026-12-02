@@ -345,7 +345,7 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 ## Changelog
 
-### 1.5.0 — 2026-12-01 — Your TackQuote forms on your pages
+### 1.5.0 — 2026-12-02 — Your TackQuote forms on your pages
 
 A General form is a form you build in TackQuote under Forms, for any purpose. This module
 now shows one on your store by framing its hosted page from the TackQuote website, which

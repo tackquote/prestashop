@@ -180,6 +180,7 @@ foreach ([$escapingTrans, $rawTrans] as $tqStray) {
     check('a translated format with a stray "%" does not throw and is filled (' . get_class($tqStray) . ')', $shown === '100% sure TackQuote did not answer: timeout');
     $tqStray->wording = 'Échec de la connexion (%1$s)';
     check('a translated %1$s format is filled (' . get_class($tqStray) . ')', $tqStray->generalFormsErrorMessage(500, 'timeout') === 'Échec de la connexion (timeout)');
+    check('a value containing a literal %s is inserted once, not filled again (' . get_class($tqStray) . ')', $tqStray->generalFormsErrorMessage(500, 'got %s and %1$s') === 'Échec de la connexion (got %s and %1$s)');
     $tqStray->wording = null;
 }
 foreach ([$escapingTrans, $rawTrans] as $tqModule) {

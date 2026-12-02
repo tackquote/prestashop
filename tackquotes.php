@@ -263,12 +263,15 @@ class TackQuotes extends Module implements WidgetInterface
      * Why the General forms list could not be read, in the wording "Test connection" uses.
      *
      * Returns PLAIN TEXT on every PrestaShop version; the template escapes it once.
-     * Module::trans() escapes its wording with htmlspecialchars(…, ENT_NOQUOTES) on some
-     * versions and paths and returns it raw on others (1.7.0.0, the legacy fallback for
-     * uncatalogued wording on 1.7.6-8.0.x, and 9.0+; 8.1.0's trans() wraps everything), so
-     * each wording goes through
-     * htmlspecialchars_decode(…, ENT_NOQUOTES): the exact inverse where core escaped, a
-     * no-op where it did not. TackQuote's own message is stripped of markup. A translated
+     * Module::trans() escapes its wording on some versions and paths and not on others (classes/module/Module.php and PrestaShopTranslatorTrait, read at each tag):
+     *   - 1.7.0.0: trans() returns the wording raw;
+     *   - 1.7.1.0 to 8.0.1: trans() passes `legacy => htmlspecialchars` and the translator
+     *     escapes with ENT_NOQUOTES, except on its legacy-system fallback for uncatalogued
+     *     module wording, which returns before that escaping (raw);
+     *   - 8.0.2 to 8.2.x: trans() wraps every answer in htmlspecialchars(…, ENT_NOQUOTES);
+     *   - 9.0.0: trans() returns the wording raw.
+     * So each wording goes through htmlspecialchars_decode(…, ENT_NOQUOTES): the exact
+     * inverse where core escaped, a no-op where it did not. TackQuote's own message is stripped of markup. A translated
      * format is filled by fillFormat() (`%1$s` or `%s`), so a stray "%" in a translation
      * cannot throw.
      * Printing core's escaped wording through the template's escape showed
@@ -299,10 +302,9 @@ class TackQuotes extends Module implements WidgetInterface
 
     /**
      * A translated wording as plain text on every version (see generalFormsErrorMessage()):
-     * undoes the ENT_NOQUOTES escaping Module::trans() adds on the versions and paths that
-     * escape, a no-op on those that return it raw (1.7.0.0, the legacy fallback for
-     * uncatalogued wording on 1.7.6-8.0.x, and 9.0+; 8.1.0's trans() wraps everything). The
-     * literal trans() calls stay in place for the translation extractor.
+     * undoes the ENT_NOQUOTES escaping Module::trans() adds where it escapes, a no-op where
+     * it returns the wording raw (version ranges in generalFormsErrorMessage()). The literal
+     * trans() calls stay in place for the translation extractor.
      *
      * @param string $translated
      *
@@ -329,8 +331,8 @@ class TackQuotes extends Module implements WidgetInterface
 
     /**
      * Fills the placeholder of a translated format, `%1$s` (a translator's positional form)
-     * or `%s`. str_replace, not sprintf: a translation with a stray "%" (such as "100%")
-     * would make sprintf throw.
+     * or `%s`, in one pass (strtr), so a `%s` inside the value is never filled again. Not
+     * sprintf: a translation with a stray "%" (such as "100%") would make sprintf throw.
      *
      * @param string $format
      * @param string $value
@@ -339,7 +341,7 @@ class TackQuotes extends Module implements WidgetInterface
      */
     protected function fillFormat($format, $value)
     {
-        return str_replace(['%1$s', '%s'], (string) $value, (string) $format);
+        return strtr((string) $format, ['%1$s' => (string) $value, '%s' => (string) $value]);
     }
 
     /**
@@ -610,7 +612,7 @@ class TackQuotes extends Module implements WidgetInterface
                                 $this->htmlText($this->trans('Saved key: %s. Leave unchanged to keep it, or paste a new key to replace it.', [], 'Modules.Tackquotes.Admin')),
                                 htmlspecialchars($this->maskedApiKey(), ENT_QUOTES, 'UTF-8')
                             )
-                            : $this->trans('Create an API key in TackQuote under Settings > Developer > API Keys.', [], 'Modules.Tackquotes.Admin'),
+                            : $this->htmlText($this->trans('Create an API key in TackQuote under Settings > Developer > API Keys.', [], 'Modules.Tackquotes.Admin')),
                         'required' => false,
                     ],
                     [
