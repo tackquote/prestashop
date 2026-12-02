@@ -30,8 +30,8 @@
             {* Messages are handed to the JS already translated. The script must not hold
                English of its own, or these two strings are the only part of the module a
                merchant cannot translate — every other wording goes through {l} or trans(). *}
-            data-msg-success="{l s='Quote request sent. Check your email for a link to the quote.' d='Modules.Tackquotes.Shop'|escape:'html':'UTF-8'}"
-            data-msg-network-error="{l s='Could not reach TackQuote. Please try again.' d='Modules.Tackquotes.Shop'|escape:'html':'UTF-8'}">
+            data-msg-success="{$tackquotes_msg_success|escape:'html':'UTF-8'}"
+            data-msg-network-error="{$tackquotes_msg_network_error|escape:'html':'UTF-8'}">
         {$tackquotes_button_label|escape:'html':'UTF-8'}
     </button>
 

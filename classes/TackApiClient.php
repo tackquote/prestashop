@@ -316,6 +316,24 @@ class TackApiClient
     }
 
     /**
+     * The seller's TackQuote General forms (1.5.0): `{forms: [{id, name, slug, embedUrl}]}`.
+     *
+     * `GET /integrations/prestashop/general-forms`, checked against TackQuote's live route.
+     * Asked only from the Configure page, through
+     * TackGeneralForms::refresh(); never on a shopper's request.
+     *
+     * @return array{status: int, data: array, error: string|null}
+     */
+    public function getGeneralForms()
+    {
+        if ($this->apiKey === '') {
+            return ['status' => 0, 'data' => [], 'error' => 'No TackQuote API key configured.'];
+        }
+
+        return $this->exchange('GET', '/integrations/prestashop/general-forms');
+    }
+
+    /**
      * Create a quote request from a product/cart.
      *
      * Calls POST /integrations/prestashop/quote-requests, which mirrors the

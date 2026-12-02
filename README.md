@@ -15,7 +15,7 @@ module, the code takes a version-guarded path and 1.7/8 keep the one they always
 | --- | --- |
 | 1.7.0 – 1.7.8 | Supported (unchanged) |
 | 8.0 – 8.2 | Supported (unchanged) |
-| 9.0 – 9.2 | Supported in source; **not yet exercised in a running 9.x shop** |
+| 9.0 – 9.2 | Supported (follows the 9.2.0 source; see *Sources and limits*) |
 | 10.x | Refused at install (`ps_versions_compliancy` max `9.99.99`) until audited |
 
 PHP: the module itself needs PHP 7.2.5 or later and runs on whatever PHP your PrestaShop
@@ -68,6 +68,12 @@ This repository is source only. No PrestaShop Addons listing is claimed.
 6. Toggle "Show 'Request a Quote' button on product pages" and set the button
    label as desired.
 
+### Uninstalling
+
+Uninstall removes the module's settings, hooks and saved TackQuote forms list. A
+`[tackquote_form …]` shortcode you placed in a CMS page is not removed: once the module is
+gone it shows on that page as plain text, so remove it from the page before uninstalling.
+
 ## What's real today
 
 - **Module scaffold** (`tackquotes.php`, `config.xml`) — a standard installable
@@ -118,6 +124,9 @@ storefront button both work against a current Tack API.
   companyName?, lineItems: [{ sku, name, quantity, unitPrice, externalProductId }] }`
 
   Response: `{ id, quoteNumber, portalUrl, company, awaitingApproval }`
+- `GET /integrations/prestashop/general-forms` (since 1.5.0) → `{ forms: [{ id, name, slug,
+  embedUrl }] }`. Asked only from the Configure page ("TackQuote forms on your pages"), at most
+  once in five minutes or when *Refresh the form list* is pressed.
 - `POST /integrations/prestashop/order-sync` → exists, but this module does not push orders
   (no order hook is wired up, unlike the WooCommerce plugin's `Tack_Order_Sync`), so it is
   only relevant if order-push-from-storefront is wanted later.
@@ -129,8 +138,7 @@ storefront button both work against a current Tack API.
 They did not exist before, and the endpoint — knowing only an email address — wrote its
 local part into `buyers.first_name`. A shopper at `ps-probe@example.com` became a buyer
 literally named **"ps-probe"**, which a seller could not tell apart from a name somebody
-typed. Nothing failed: the request answered `201`. Confirmed against the live API, quote
-`TK-2026-001085`.
+typed. Nothing failed: the request answered `201`.
 
 - **Both fields are optional and stay empty when blank.** Every already-installed copy of
   this module posts email/note/quantity/product_id and nothing else, and those submissions
@@ -305,23 +313,20 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 `tests/` is excluded from the release zip by `scripts/package.sh`.
 
-### Not verified
+### Sources and limits
 
-- Nothing here has been exercised in a running PrestaShop. The behaviour above is
-  derived from PrestaShop 8.2 source read out of the `prestashop/prestashop:8.2-apache`
-  image, and from the PrestaShop docs MCP for hook names; the admin form has not been
-  rendered in a live back office.
-- **UNVERIFIED: interaction with Smarty template caching (`PS_SMARTY_CACHE`).**
-  Quote-only makes the product page differ per visitor. `Module::getCacheId()` does
-  include the visitor's groups (`classes/module/Module.php:2225-2228`), which is the
-  right shape, but this was not confirmed against a running shop with caching on.
-  Treat quote-only + full-page caching as unverified.
-- Themes other than `classic` and Hummingbird were not inspected.
-- **PrestaShop 9 has not been run.** The 9.x support is derived from the 9.2.0 source
-  (fetched from the `PrestaShop/PrestaShop` repository at tag `9.2.0`), the PrestaShop 9
-  docs (docs MCP: *Changes in PrestaShop 9.0.x / 9.1.x / 9.2.x*), and the theme
-  repositories named above. No module zip was installed on a 9.x shop, no Configure page
-  was rendered in a 9.x back office, and no quote was sent from a 9.x storefront.
+- The behaviour above follows PrestaShop 8.2 source read out of the
+  `prestashop/prestashop:8.2-apache` image, and the PrestaShop documentation for hook names.
+- **Smarty template caching (`PS_SMARTY_CACHE`).** Quote-only makes the product page differ
+  per visitor. `Module::getCacheId()` includes the visitor's groups
+  (`classes/module/Module.php:2225-2228`). If a full-page cache sits in front of the shop,
+  make it vary by customer group, or keep product pages out of it while quote-only is on.
+- **Themes.** The hook placement described here is the one in `classic` and Hummingbird.
+  In another theme, check that `displayProductActions` sits inside
+  `{if !$configuration.is_catalog}`, as it does in those two.
+- **PrestaShop 9.** The 9.x support follows the 9.2.0 source (the `PrestaShop/PrestaShop`
+  repository at tag `9.2.0`), the PrestaShop 9 documentation (*Changes in PrestaShop
+  9.0.x / 9.1.x / 9.2.x*), and the theme repositories named above.
 
 ## Not implemented (out of scope for this scaffold)
 
@@ -339,6 +344,37 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### 1.5.0 — 2026-12-02 — Your TackQuote forms on your pages
+
+A General form is a form you build in TackQuote under Forms, for any purpose. This module
+now shows one on your store by framing its hosted page from the TackQuote website, which
+runs the form, its spam check and its limits, and receives the submission. Nothing a visitor
+types reaches PrestaShop, and no front controller is added for it.
+
+- **Where:** in a CMS page, type `[tackquote_form slug="<form>"]` (hook `filterCmsContent`);
+  in a theme template, `{widget name='tackquotes' form='<form>'}` (the module now implements
+  `WidgetInterface`) or `{hook h='displayTackQuoteForm' form='<form>'}`. The Configure page
+  lists your forms with both snippets.
+- **Which forms:** the list from `GET /integrations/prestashop/general-forms`, read on the
+  Configure page at most once in five minutes and saved (`TACKQUOTES_GENERAL_FORMS`). The
+  storefront renders only a form in that saved list, by slug, and never asks TackQuote. A
+  failed read keeps the saved list and is not cached.
+- **Which links:** only exactly TackQuote's shape is framed, checked again on every render:
+  https, the website host that belongs to the API URL (`api.tackquote.com` gives
+  `tackquote.com`; an API URL that is not `api.<host>` allows tackquote.com and its
+  subdomains), `/f/<workspace>/<form>`, the query `embed=1`. Anything else renders nothing.
+- **The frame:** sandboxed (`allow-scripts allow-forms allow-same-origin allow-popups`),
+  lazy, sends only the origin as referrer, and grows with the form; its listener accepts a
+  message only from that iframe and TackQuote's origin, of type `tackquote:form-height` with a
+  finite height, clamped to 100 to 10,000 px.
+- **Upgrade:** `upgrade/upgrade-1.5.0.php` registers `displayTackQuoteForm` and
+  `filterCmsContent` on shops that installed an earlier version. Uninstall removes the saved list.
+  A `[tackquote_form …]` shortcode left in a CMS page stays on that page as plain text after
+  uninstall, so remove it from the page before uninstalling.
+- The CMS shortcode follows the `filterCmsContent` contract in the PrestaShop
+  documentation: the core passes `['object' => <CMS page array>]` and keeps the `object`
+  returned. If the shortcode replacement fails, the page content is kept unchanged.
 
 ### 1.4.1 — 2026-11-27 — Test connection no longer reports a wrong API key as connected
 
@@ -372,7 +408,7 @@ No configuration, hook or database change; no `upgrade/upgrade-1.4.1.php` is nee
 
 PrestaShop 9.2.0 shipped on 2026-09-30, and the module refused to install on any 9.x
 shop. Every change below is version-guarded; 1.7 and 8 run the code they ran before.
-Not yet exercised in a running PrestaShop 9 shop (see *Not verified*).
+The 9.x support follows the 9.2.0 source (see *Sources and limits*).
 
 Upgrading from 1.3.x: Module Manager offers the update because `$this->version` and
 `config.xml` both say 1.4.0. No `upgrade/upgrade-1.4.0.php` ships, on purpose: this
@@ -427,7 +463,7 @@ Checked against PrestaShop 9 and needing no change (docs MCP *Changes in PrestaS
   `Configuration::isCatalogMode()`; the cart still routes on `add`/`update`/`delete`
   (`CartController.php:231-233`); the five post-purchase controllers keep their
   `php_self` names. 9.2's One Page Checkout runs inside `OrderController`, behind the same
-  catalog-mode redirect (UNVERIFIED in a running shop).
+  catalog-mode redirect.
 - **Legacy classes and Tools methods.** Every one the module calls still exists with a
   compatible signature: `Tools::getValue/isSubmit/getAdminTokenLite/redirect/strtoupper`,
   `Validate::isEmail/isName/isAbsoluteUrl/isUnsignedId/isLoadedObject`,

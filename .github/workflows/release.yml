@@ -40,6 +40,9 @@ jobs:
       - name: Run tests
         run: php tests/QuoteOnlyModeTest.php
 
+      - name: General forms embed tests
+        run: php tests/GeneralFormsTest.php
+
       - name: Build release artifact(s)
         run: bash scripts/package.sh dist
 

@@ -63,6 +63,9 @@ jobs:
       - name: Run tests
         run: php tests/QuoteOnlyModeTest.php
 
+      - name: General forms embed tests
+        run: php tests/GeneralFormsTest.php
+
   package:
     runs-on: ubuntu-latest
     needs: [lint-php72, test]

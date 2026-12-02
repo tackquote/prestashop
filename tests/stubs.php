@@ -15,6 +15,7 @@
 
 define('_PS_VERSION_', '8.2.0');
 define('TACKQUOTES_TEST_MODE', true);
+require_once __DIR__ . '/stub-widget-interface.php';
 
 /** Thrown by the Tools::redirect stub so a refusal is observable instead of fatal. */
 class StubRedirect extends Exception
