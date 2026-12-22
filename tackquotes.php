@@ -80,7 +80,7 @@ class TackQuotes extends Module implements WidgetInterface
     {
         $this->name = 'tackquotes';
         $this->tab = 'front_office_features';
-        $this->version = '1.5.0';
+        $this->version = '1.5.1';
         $this->author = 'TackQuote';
         // 1, not 0: PrestaShop skips constructing the module when rendering the Modules
         // page if this is 0, so `$this->warning` set in this constructor would never be
@@ -95,7 +95,7 @@ class TackQuotes extends Module implements WidgetInterface
         // (classes/module/Module.php:523-530 in PrestaShop 9.2.0), so the previous
         // '8.99.99' refused every 9.x shop. '9.99.99' is the bound PrestaShop's own v9
         // module tutorial uses; 10.x stays refused until it has been audited.
-        $this->ps_versions_compliancy = ['min' => '1.7.0.0', 'max' => '9.99.99'];
+        $this->ps_versions_compliancy = ['min' => '1.7.5.0', 'max' => '9.99.99'];
 
         parent::__construct();
 

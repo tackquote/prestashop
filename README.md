@@ -13,15 +13,16 @@ module, the code takes a version-guarded path and 1.7/8 keep the one they always
 
 | PrestaShop | Status |
 | --- | --- |
-| 1.7.0 – 1.7.8 | Supported (unchanged); see the PHP note below for 1.7.0 – 1.7.4 |
+| 1.7.5 – 1.7.8 | Supported (unchanged) |
+| 1.7.0 – 1.7.4 | Refused at install since 1.5.1 (`ps_versions_compliancy` min `1.7.5.0`): they support PHP 7.1 at most |
 | 8.0 – 8.2 | Supported (unchanged) |
 | 9.0 – 9.2 | Supported (follows the 9.2.0 source, re-checked against 9.2.2; see *Sources and limits*) |
 | 10.x | Refused at install (`ps_versions_compliancy` max `9.99.99`) until audited |
 
 PHP: the module itself needs PHP 7.2.5 or later and runs on whatever PHP your PrestaShop
 version supports. PrestaShop 1.7.0 – 1.7.4 support PHP 7.1 at most (1.7.5 is the first to
-support 7.2; PrestaShop's *System requirements* page for 1.7), so on those versions the
-module runs below its own PHP floor, a combination it has not been tested on. PrestaShop 9.0 requires PHP 8.1 and supports up to 8.4; 9.1 adds 8.5,
+support 7.2; PrestaShop's *System requirements* page for 1.7), so the module refuses to
+install on them. PrestaShop 9.0 requires PHP 8.1 and supports up to 8.4; 9.1 adds 8.5,
 its recommended version (PrestaShop's *System requirements for PrestaShop 9*; the 9.2
 row is not in that chart yet, and 9.2.0's `composer.json` declares `php >= 8.1`).
 
@@ -148,7 +149,7 @@ typed. Nothing failed: the request answered `201`.
   blank input is omitted from the payload, never sent as `""`.
 - **Validated with `Validate::isName()`**, not `Validate::isCustomerName()`: the latter is
   what PrestaShop uses for `customers.firstname`/`lastname` but only exists from 1.7.6, and
-  this module declares `ps_versions_compliancy` min `1.7.0.0`.
+  this module declares `ps_versions_compliancy` min `1.7.5.0`.
 - **Prefilled from the signed-in customer** (`$this->context->customer`, only once
   `isLogged()`), the same source the OpenCart drawer uses. Guests get empty inputs; nothing
   is guessed.
@@ -353,13 +354,14 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 ## Changelog
 
-### Unreleased — version claims only, no runtime change
+### 1.5.1 — 2026-12-22 — PrestaShop 1.7.5 or later
 
+- **Installs on PrestaShop 1.7.5 or later** (`ps_versions_compliancy` min `1.7.0.0` -> `1.7.5.0`).
+  PrestaShop 1.7.0 – 1.7.4 support PHP 7.1 at most, below this module's PHP 7.2.5 floor, so
+  the module could not run there as declared. `Module::install()` checks the bound.
 - Re-checked against PrestaShop 9.2.2 (2026-12-17) and Hummingbird 2.1.3 (2026-12-08).
   The storefront templates use only Bootstrap classes Hummingbird keeps (`btn`,
   `btn-primary`, `btn-secondary`) and no jQuery or `data-toggle`, so they need no change.
-- The README now says that PrestaShop 1.7.0 – 1.7.4 support PHP 7.1 at most, below this
-  module's 7.2.5 floor.
 
 ### 1.5.0 — 2026-12-02 — Your TackQuote forms on your pages
 

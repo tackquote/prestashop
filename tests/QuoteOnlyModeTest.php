@@ -837,10 +837,11 @@ $compliant = function ($psVersion) use ($compliancy) {
     return !(version_compare($psVersion, $compliancy['min'], '<')
         || version_compare($psVersion, $compliancy['max'], '>'));
 };
-foreach (['1.7.0.0', '1.7.8.11', '8.0.0', '8.2.8', '9.0.0', '9.1.5', '9.2.0'] as $supported) {
+foreach (['1.7.5.0', '1.7.8.11', '8.0.0', '8.2.8', '9.0.0', '9.1.5', '9.2.0', '9.2.2'] as $supported) {
     check('ps_versions_compliancy accepts PrestaShop ' . $supported, $compliant($supported));
 }
-foreach (['1.6.1.24', '10.0.0'] as $unsupported) {
+// 1.7.0-1.7.4 support PHP 7.1 at most, below this module's PHP 7.2.5 floor (1.5.1).
+foreach (['1.6.1.24', '1.7.0.0', '1.7.4.4', '10.0.0'] as $unsupported) {
     check('ps_versions_compliancy refuses PrestaShop ' . $unsupported, !$compliant($unsupported));
 }
 check(
