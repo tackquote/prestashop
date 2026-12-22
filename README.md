@@ -13,19 +13,21 @@ module, the code takes a version-guarded path and 1.7/8 keep the one they always
 
 | PrestaShop | Status |
 | --- | --- |
-| 1.7.0 – 1.7.8 | Supported (unchanged) |
+| 1.7.0 – 1.7.8 | Supported (unchanged); see the PHP note below for 1.7.0 – 1.7.4 |
 | 8.0 – 8.2 | Supported (unchanged) |
-| 9.0 – 9.2 | Supported (follows the 9.2.0 source; see *Sources and limits*) |
+| 9.0 – 9.2 | Supported (follows the 9.2.0 source, re-checked against 9.2.2; see *Sources and limits*) |
 | 10.x | Refused at install (`ps_versions_compliancy` max `9.99.99`) until audited |
 
 PHP: the module itself needs PHP 7.2.5 or later and runs on whatever PHP your PrestaShop
-version supports. PrestaShop 9.0 requires PHP 8.1 and supports up to 8.4; 9.1 adds 8.5,
+version supports. PrestaShop 1.7.0 – 1.7.4 support PHP 7.1 at most (1.7.5 is the first to
+support 7.2; PrestaShop's *System requirements* page for 1.7), so on those versions the
+module runs below its own PHP floor, a combination it has not been tested on. PrestaShop 9.0 requires PHP 8.1 and supports up to 8.4; 9.1 adds 8.5,
 its recommended version (PrestaShop's *System requirements for PrestaShop 9*; the 9.2
 row is not in that chart yet, and 9.2.0's `composer.json` declares `php >= 8.1`).
 
 Themes: the product-page hooks this module uses (`displayProductActions`,
 `displayProductAdditionalInfo`, `displayFooter`) sit in the same places in the Classic
-theme (`classic-theme` 3.1.2) and in Hummingbird 2.1.2, the default theme for fresh
+theme (`classic-theme` 3.1.2) and in Hummingbird 2.1.3 (2.1.2 too), the default theme for fresh
 PrestaShop 9.1+ installs: in both, `displayProductActions` is inside the
 `{if !$configuration.is_catalog}` guard and `displayProductAdditionalInfo` is outside it.
 The storefront script is plain JavaScript (no jQuery, which Hummingbird deprecates).
@@ -326,7 +328,13 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   `{if !$configuration.is_catalog}`, as it does in those two.
 - **PrestaShop 9.** The 9.x support follows the 9.2.0 source (the `PrestaShop/PrestaShop`
   repository at tag `9.2.0`), the PrestaShop 9 documentation (*Changes in PrestaShop
-  9.0.x / 9.1.x / 9.2.x*), and the theme repositories named above.
+  9.0.x / 9.1.x / 9.2.x*), and the theme repositories named above. 9.2.2 (2026-12-17) was
+  diffed against 9.2.0: `Module::checkCompliancy`, `Configuration`, `OrderController` and
+  the theme partials are unchanged; `Cart::updateQty()` now lets a product that became
+  unavailable for order be removed (quantity down), and still refuses adds in catalog mode.
+- **Not yet checked on a live store:** 9.2's One Page Checkout. Quote-only blocks checkout in
+  `OrderController`; confirm on a 9.2 shop with One Page Checkout switched on that a
+  quote-only buyer still cannot place an order.
 
 ## Not implemented (out of scope for this scaffold)
 
@@ -344,6 +352,14 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### Unreleased — version claims only, no runtime change
+
+- Re-checked against PrestaShop 9.2.2 (2026-12-17) and Hummingbird 2.1.3 (2026-12-08).
+  The storefront templates use only Bootstrap classes Hummingbird keeps (`btn`,
+  `btn-primary`, `btn-secondary`) and no jQuery or `data-toggle`, so they need no change.
+- The README now says that PrestaShop 1.7.0 – 1.7.4 support PHP 7.1 at most, below this
+  module's 7.2.5 floor.
 
 ### 1.5.0 — 2026-12-02 — Your TackQuote forms on your pages
 
