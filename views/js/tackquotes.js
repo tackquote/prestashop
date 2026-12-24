@@ -70,6 +70,16 @@
         // one place rather than being duplicated here.
         body.set('firstName', firstName ? firstName.value : '');
         body.set('lastName', lastName ? lastName.value : '');
+        // Lane n10 G3: the seller's own questions, if the form shows any. The module reads
+        // only the keys the seller's policy names.
+        var regFields = document.querySelectorAll('#tackquotes-registration input, #tackquotes-registration select, #tackquotes-registration textarea');
+        for (var i = 0; i < regFields.length; i++) {
+          var field = regFields[i];
+          if (!field.name) {
+            continue;
+          }
+          body.set(field.name, field.type === 'checkbox' ? (field.checked ? '1' : '') : field.value.trim());
+        }
 
         fetch(ajaxUrl, {
           method: 'POST',

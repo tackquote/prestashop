@@ -49,6 +49,25 @@ class TackApiClient
         return 'TackQuotes-PrestaShop' . ($this->moduleVersion !== '' ? '/' . $this->moduleVersion : '');
     }
 
+    /**
+     * Seconds a call may take: 20 for a request someone waits on, 3 for a lifecycle
+     * notice (lane n10), so a slow TackQuote never holds up the back office.
+     *
+     * @var int
+     */
+    protected $timeout = 20;
+
+    /**
+     * The last non-2xx answer: `status` (0 = no answer) and TackQuote's machine `code`
+     * (`api_key_invalid` on a revoked key). Null after a 2xx.
+     *
+     * @var array|null
+     */
+    public $lastFailure;
+
+    /** The events `POST /integrations/prestashop/plugin-lifecycle` accepts. */
+    const LIFECYCLE_EVENTS = 'installed,activated,deactivated,uninstalled';
+
     /** Outcomes of checkConnection(). */
     const CONNECTION_OK = 'ok';
     const CONNECTION_KEY_REJECTED = 'key_rejected';
@@ -107,7 +126,7 @@ class TackApiClient
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 
         if ($body !== null) {
@@ -152,6 +171,8 @@ class TackApiClient
     {
         $raw = $this->transport($method, $path, $body, $base);
         if ($raw['error'] !== null) {
+            $this->lastFailure = ['status' => 0, 'code' => ''];
+
             return ['status' => 0, 'data' => [], 'error' => $raw['error']];
         }
 
@@ -163,8 +184,15 @@ class TackApiClient
                 ? (is_array($data['message']) ? implode(', ', $data['message']) : (string) $data['message'])
                 : sprintf('TackQuote API returned HTTP %d.', $httpCode);
 
+            $this->lastFailure = [
+                'status' => $httpCode,
+                'code' => is_array($data) && isset($data['code']) && is_string($data['code']) ? $data['code'] : '',
+            ];
+
             return ['status' => $httpCode, 'data' => is_array($data) ? $data : [], 'error' => $message];
         }
+
+        $this->lastFailure = null;
 
         return ['status' => $httpCode, 'data' => is_array($data) ? $data : [], 'error' => null];
     }
@@ -358,5 +386,83 @@ class TackApiClient
     public function createQuoteRequest($payload)
     {
         return $this->request('POST', '/integrations/prestashop/quote-requests', $payload);
+    }
+
+    /**
+     * The seller's registration policy (lane n10): `GET /integrations/prestashop/registration-config`.
+     * Null when there is none to use (an older TackQuote answers 404, or no answer); the
+     * form then shows its built-in fields.
+     *
+     * @return array|null
+     */
+    public function getRegistrationConfig()
+    {
+        if ($this->apiKey === '') {
+            return null;
+        }
+        $result = $this->withTimeoutCall(5, 'GET', '/integrations/prestashop/registration-config', null);
+
+        return $result['error'] === null && isset($result['data']['mode']) ? $result['data'] : null;
+    }
+
+    /**
+     * Tell TackQuote the module was enabled, disabled or uninstalled (lane n10):
+     * `POST /integrations/prestashop/plugin-lifecycle` with `{event, pluginVersion}`, 3 s,
+     * never throws. Skipped when the ping's capability list is known and lacks `lifecycle`.
+     *
+     * @param string $event
+     * @param array|null $capabilities the ping's `capabilities`, or null when unknown
+     *
+     * @return bool
+     */
+    public function notifyLifecycle($event, $capabilities = null)
+    {
+        if ($this->apiKey === '' || !in_array($event, explode(',', self::LIFECYCLE_EVENTS), true)) {
+            return false;
+        }
+        if (is_array($capabilities) && !in_array('lifecycle', $capabilities, true)) {
+            return false;
+        }
+        $body = ['event' => (string) $event];
+        if ($this->moduleVersion !== '') {
+            $body['pluginVersion'] = $this->moduleVersion;
+        }
+        $result = $this->withTimeoutCall(3, 'POST', '/integrations/prestashop/plugin-lifecycle', $body);
+
+        return $result['error'] === null;
+    }
+
+    /**
+     * The ping's capability list, or null when it could not be read (3 s).
+     *
+     * @return array|null
+     */
+    public function capabilities()
+    {
+        if ($this->apiKey === '') {
+            return null;
+        }
+        $ping = $this->withTimeoutCall(3, 'GET', '/integrations/prestashop/ping', null);
+        if ($ping['error'] !== null || !isset($ping['data']['capabilities']) || !is_array($ping['data']['capabilities'])) {
+            return null;
+        }
+
+        return array_values(array_filter($ping['data']['capabilities'], 'is_string'));
+    }
+
+    /**
+     * One exchange with another timeout, restoring the usual one afterwards.
+     *
+     * @return array{status: int, data: array, error: string|null}
+     */
+    protected function withTimeoutCall($seconds, $method, $path, $body)
+    {
+        $previous = $this->timeout;
+        $this->timeout = max(1, (int) $seconds);
+        try {
+            return $this->exchange($method, $path, $body);
+        } finally {
+            $this->timeout = $previous;
+        }
     }
 }

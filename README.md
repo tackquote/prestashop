@@ -337,6 +337,23 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   `OrderController`; confirm on a 9.2 shop with One Page Checkout switched on that a
   quote-only buyer still cannot place an order.
 
+## Registration policy, errors, revoked key and lifecycle (1.6.0)
+
+- **Registration policy.** The quote form shows the seller's own questions for an
+  individual request, from TackQuote's `GET /integrations/prestashop/registration-config`,
+  kept for five minutes (`TACKQUOTES_REGISTRATION_POLICY`, `TACKQUOTES_REGISTRATION_UNTIL`).
+  The form has no company input, so company-only details are not asked. An older
+  TackQuote answers 404 and the form stays as it was.
+- **Shopper errors.** A failed request shows one fixed translated line. TackQuote's own
+  message is shown only for 400 and 422, where it names the field to fix.
+- **Revoked key.** A `401` with `code: api_key_invalid` stores a hash of the key in
+  `TACKQUOTES_KEY_REVOKED` and hides the button. A successful Test connection clears it;
+  a newly saved key starts clean.
+- **Lifecycle.** Enabling, disabling and uninstalling the module (`Module::enable()`,
+  `disable()`, `uninstall()`) send `activated`, `deactivated` and `uninstalled` to
+  `POST /integrations/prestashop/plugin-lifecycle`, 3 s per call, only when TackQuote's
+  ping lists `lifecycle`. A slow or older TackQuote never blocks the action.
+
 ## Not implemented (out of scope for this scaffold)
 
 - Order sync (PrestaShop order -> TackQuote). The WooCommerce plugin has
@@ -353,6 +370,20 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### 1.6.0 (2026-12-24): your buyer questions on the quote form
+
+- **Your questions on the form.** The quote form now asks the questions you set up in
+  TackQuote's buyer settings, so a request that needs them is no longer refused. The form has
+  no company field, so questions meant only for companies are not asked. An older TackQuote
+  keeps the form as it was.
+- **Clearer errors for shoppers.** If a request fails, the shopper sees one plain line instead
+  of a technical message. Only a message that names a field to fix is shown as TackQuote wrote it.
+- **A refused key hides the button.** If TackQuote stops accepting this shop's API key, the
+  quote button hides until Test connection on the Configure page succeeds again.
+- **TackQuote hears when you enable, disable or uninstall the module**, so your TackQuote
+  workspace shows the shop's real state. A slow or older TackQuote never holds up the action.
+- Details: [Registration policy, errors, revoked key and lifecycle](#registration-policy-errors-revoked-key-and-lifecycle-160).
 
 ### 1.5.1 — 2026-12-22 — PrestaShop 1.7.5 or later
 

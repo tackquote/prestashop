@@ -66,6 +66,9 @@ jobs:
       - name: General forms embed tests
         run: php tests/GeneralFormsTest.php
 
+      - name: Registration form, error line, revoked key and lifecycle tests
+        run: php tests/RegistrationFormTest.php
+
   package:
     runs-on: ubuntu-latest
     needs: [lint-php72, test]

@@ -72,6 +72,12 @@
                 <label for="tackquotes-quantity">{l s='Quantity' d='Modules.Tackquotes.Shop'}</label>
                 <input type="number" id="tackquotes-quantity" value="1" min="1">
             </div>
+            {if $tackquotes_registration_html}
+            <div class="tackquotes-registration" id="tackquotes-registration">
+                {* Built and escaped by TackQuotesRegistrationForm::html(). *}
+                {$tackquotes_registration_html nofilter}
+            </div>
+            {/if}
             <div class="tackquotes-field">
                 <label for="tackquotes-note">{l s='Note (optional)' d='Modules.Tackquotes.Shop'}</label>
                 <textarea id="tackquotes-note" rows="3"></textarea>
