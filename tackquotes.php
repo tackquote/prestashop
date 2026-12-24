@@ -18,6 +18,7 @@ if (!defined('_PS_VERSION_')) {
 require_once dirname(__FILE__) . '/classes/TackApiClient.php';
 require_once dirname(__FILE__) . '/classes/TackQuoteOnlyMode.php';
 require_once dirname(__FILE__) . '/classes/TackGeneralForms.php';
+require_once dirname(__FILE__) . '/classes/TackQuotesRegistrationForm.php';
 
 use PrestaShop\PrestaShop\Core\Module\WidgetInterface;
 
@@ -31,6 +32,11 @@ class TackQuotes extends Module implements WidgetInterface
     public const CONFIG_QUOTE_ONLY_SCOPE = 'TACKQUOTES_QUOTE_ONLY_SCOPE';
     public const CONFIG_QUOTE_ONLY_GROUPS = 'TACKQUOTES_QUOTE_ONLY_GROUPS';
     public const CONFIG_QUOTE_ONLY_PRICES = 'TACKQUOTES_QUOTE_ONLY_PRICES';
+    /** Lane n10: a hash of a key TackQuote refused (401 api_key_invalid); '' = none. */
+    public const CONFIG_KEY_REVOKED = 'TACKQUOTES_KEY_REVOKED';
+    /** Lane n10: the last registration-config answer (JSON, '' = none) and its expiry. */
+    public const CONFIG_REGISTRATION_POLICY = 'TACKQUOTES_REGISTRATION_POLICY';
+    public const CONFIG_REGISTRATION_UNTIL = 'TACKQUOTES_REGISTRATION_UNTIL';
 
     public const DEFAULT_API_URL = 'https://api.tackquote.com/v1';
     public const DEFAULT_BUTTON_LABEL = 'Request a Quote';
@@ -198,6 +204,9 @@ class TackQuotes extends Module implements WidgetInterface
      */
     public function uninstall()
     {
+        // Lane n10 G2: tell TackQuote before the key is deleted (3 s, never blocks).
+        $this->sendLifecycle('uninstalled');
+
         if (!parent::uninstall()) {
             return false;
         }
@@ -214,7 +223,134 @@ class TackQuotes extends Module implements WidgetInterface
             && Configuration::deleteByName(self::CONFIG_QUOTE_ONLY_GROUPS)
             && Configuration::deleteByName(self::CONFIG_QUOTE_ONLY_PRICES)
             && Configuration::deleteByName(TackGeneralForms::CONFIG_FORMS)
-            && Configuration::deleteByName(TackGeneralForms::CONFIG_FORMS_UNTIL);
+            && Configuration::deleteByName(TackGeneralForms::CONFIG_FORMS_UNTIL)
+            && Configuration::deleteByName(self::CONFIG_KEY_REVOKED)
+            && Configuration::deleteByName(self::CONFIG_REGISTRATION_POLICY)
+            && Configuration::deleteByName(self::CONFIG_REGISTRATION_UNTIL);
+    }
+
+    /**
+     * Module enable (lane n10 G2): PrestaShop calls Module::enable() when the merchant
+     * switches the module on (the documented override point, PrestaShop devdocs "tabs").
+     *
+     * @param bool $force_all
+     *
+     * @return bool
+     */
+    public function enable($force_all = false)
+    {
+        if (!parent::enable($force_all)) {
+            return false;
+        }
+        $this->sendLifecycle('activated');
+
+        return true;
+    }
+
+    /**
+     * Module disable (lane n10 G2).
+     *
+     * @param bool $force_all
+     *
+     * @return bool
+     */
+    public function disable($force_all = false)
+    {
+        if (!parent::disable($force_all)) {
+            return false;
+        }
+        $this->sendLifecycle('deactivated');
+
+        return true;
+    }
+
+    /**
+     * `POST /integrations/prestashop/plugin-lifecycle`, only when TackQuote's ping lists
+     * `lifecycle`, 3 s per call, never throws: a slow or older TackQuote never stops the
+     * merchant enabling, disabling or removing the module.
+     *
+     * @param string $event
+     *
+     * @return bool
+     */
+    protected function sendLifecycle($event)
+    {
+        if ((string) Configuration::get(self::CONFIG_API_KEY) === '') {
+            return false;
+        }
+        try {
+            $client = $this->connectionClient();
+
+            return $client->notifyLifecycle($event, $client->capabilities());
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether TackQuote refused the saved key (lane n10 G5). The stored value is a hash,
+     * so a newly saved key starts clean.
+     *
+     * @return bool
+     */
+    public function isKeyRevoked()
+    {
+        $marker = (string) Configuration::get(self::CONFIG_KEY_REVOKED);
+        $key = (string) Configuration::get(self::CONFIG_API_KEY);
+
+        return $marker !== '' && $key !== '' && hash_equals(TackQuotesRegistrationForm::revokedMarker($key), $marker);
+    }
+
+    /** @param string $apiKey */
+    public function markKeyRevoked($apiKey)
+    {
+        Configuration::updateValue(self::CONFIG_KEY_REVOKED, TackQuotesRegistrationForm::revokedMarker((string) $apiKey));
+    }
+
+    /**
+     * The seller's registration policy, fetched at most every TTL seconds; a failed fetch
+     * is kept for the same time so a TackQuote that is down is not asked on every page.
+     *
+     * @return array|null
+     */
+    public function registrationPolicy()
+    {
+        if ((string) Configuration::get(self::CONFIG_API_KEY) === '') {
+            return null;
+        }
+        if ((int) Configuration::get(self::CONFIG_REGISTRATION_UNTIL) > time()) {
+            $saved = json_decode((string) Configuration::get(self::CONFIG_REGISTRATION_POLICY), true);
+
+            return is_array($saved) ? $saved : null;
+        }
+        $policy = $this->connectionClient()->getRegistrationConfig();
+        Configuration::updateValue(self::CONFIG_REGISTRATION_POLICY, is_array($policy) ? (string) json_encode($policy) : '');
+        Configuration::updateValue(self::CONFIG_REGISTRATION_UNTIL, (string) (time() + TackQuotesRegistrationForm::TTL));
+
+        return $policy;
+    }
+
+    /**
+     * The policy as the quote form uses it: this form has no company input, so the
+     * request is an individual one and company-only details are not asked.
+     *
+     * @return array|null
+     */
+    public function individualRegistrationPolicy()
+    {
+        $policy = $this->registrationPolicy();
+        if (!is_array($policy)) {
+            return null;
+        }
+        $policy['requiredCompanyFields'] = [];
+        $policy['customFields'] = array_values(array_filter(
+            isset($policy['customFields']) && is_array($policy['customFields']) ? $policy['customFields'] : [],
+            function ($field) {
+                return !is_array($field) || !isset($field['appliesTo']) || $field['appliesTo'] !== 'company';
+            }
+        ));
+
+        return $policy;
     }
 
     /**
@@ -524,6 +660,9 @@ class TackQuotes extends Module implements WidgetInterface
 
         switch ($check['result']) {
             case TackApiClient::CONNECTION_OK:
+                // Lane n10 G5: TackQuote accepts the key again, so the hidden button returns.
+                Configuration::updateValue(self::CONFIG_KEY_REVOKED, '');
+
                 return $this->displayConfirmation($this->htmlText($this->trans('Connected to TackQuote successfully.', [], 'Modules.Tackquotes.Admin')));
             case TackApiClient::CONNECTION_KEY_REJECTED:
                 return $this->displayError(
@@ -925,6 +1064,9 @@ class TackQuotes extends Module implements WidgetInterface
             'tackquotes_customer_lastname' => $customerLastName,
             'tackquotes_quote_only' => (bool) $this->quoteOnlyRequest,
             'tackquotes_fallback_placement' => (bool) $isFallback,
+            // Lane n10 G3: built and escaped by TackQuotesRegistrationForm::html(); '' when
+            // TackQuote has no policy for this store (an older TackQuote answers 404).
+            'tackquotes_registration_html' => TackQuotesRegistrationForm::html($this->individualRegistrationPolicy()),
         ]);
 
         $this->quoteWidgetRendered = true;
@@ -1101,7 +1243,9 @@ class TackQuotes extends Module implements WidgetInterface
     protected function isQuoteCtaReady()
     {
         return (bool) (int) Configuration::get(self::CONFIG_ENABLE_WIDGET)
-            && (string) Configuration::get(self::CONFIG_API_KEY) !== '';
+            && (string) Configuration::get(self::CONFIG_API_KEY) !== ''
+            // Lane n10 G5: a key TackQuote refused hides the button until Test connection passes.
+            && !$this->isKeyRevoked();
     }
 
     /**

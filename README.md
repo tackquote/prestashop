@@ -337,6 +337,23 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   `OrderController`; confirm on a 9.2 shop with One Page Checkout switched on that a
   quote-only buyer still cannot place an order.
 
+## Registration policy, errors, revoked key and lifecycle (unreleased)
+
+- **Registration policy.** The quote form shows the seller's own questions for an
+  individual request, from TackQuote's `GET /integrations/prestashop/registration-config`,
+  kept for five minutes (`TACKQUOTES_REGISTRATION_POLICY`, `TACKQUOTES_REGISTRATION_UNTIL`).
+  The form has no company input, so company-only details are not asked. An older
+  TackQuote answers 404 and the form stays as it was.
+- **Shopper errors.** A failed request shows one fixed translated line. TackQuote's own
+  message is shown only for 400 and 422, where it names the field to fix.
+- **Revoked key.** A `401` with `code: api_key_invalid` stores a hash of the key in
+  `TACKQUOTES_KEY_REVOKED` and hides the button. A successful Test connection clears it;
+  a newly saved key starts clean.
+- **Lifecycle.** Enabling, disabling and uninstalling the module (`Module::enable()`,
+  `disable()`, `uninstall()`) send `activated`, `deactivated` and `uninstalled` to
+  `POST /integrations/prestashop/plugin-lifecycle`, 3 s per call, only when TackQuote's
+  ping lists `lifecycle`. A slow or older TackQuote never blocks the action.
+
 ## Not implemented (out of scope for this scaffold)
 
 - Order sync (PrestaShop order -> TackQuote). The WooCommerce plugin has

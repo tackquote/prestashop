@@ -335,6 +335,17 @@ abstract class Module
         return true;
     }
 
+    /** Module::enable()/disable() take `$force_all` in core (classes/module/Module.php). */
+    public function enable($force_all = false)
+    {
+        return true;
+    }
+
+    public function disable($force_all = false)
+    {
+        return true;
+    }
+
     public function registerHook($hookName, $shopList = null)
     {
         $this->registeredHooks[] = $hookName;

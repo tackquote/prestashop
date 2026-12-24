@@ -124,20 +124,39 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
             }
         }
 
+        // Lane n10 G3: the seller's own questions (this form makes individual requests
+        // only). collect() reads only the keys the seller's policy names.
+        $answers = TackQuotesRegistrationForm::collect(
+            $this->module->individualRegistrationPolicy(),
+            [],
+            Tools::getValue('tq_custom', []),
+            false
+        );
+        if (isset($answers['customFields'])) {
+            $payload['customFields'] = $answers['customFields'];
+        }
+
         $client = new TackApiClient($apiUrl, $apiKey, $this->module->version);
         $result = $client->createQuoteRequest($payload);
 
         if (is_string($result)) {
-            // Surface the real error rather than pretending it worked. This comment used
-            // to claim the call "fails with a 404 today because the Tack API has no
-            // /integrations/prestashop/quote-requests route yet"; that route exists
-            // (PrestaShopPluginController) and answers 201, so the claim was stale.
-            //
-            // A 400 IS reachable here and is not a bug: the endpoint applies the seller's
-            // TackQuote registration policy, so a shop whose tenant is set to
-            // company_only, or requires a business email for company accounts, refuses a
-            // submission that does not satisfy it. The message is written for the shopper.
-            $this->jsonError($result, 502);
+            // Lane n10 G4/G5: TackQuote's own message only for 400/422, where it names the
+            // field to fix (for example the seller's registration policy). Every other
+            // failure (no answer, 401, 403, 404, 5xx) is one fixed translated line, so a key
+            // or plan message never reaches a shopper. A revoked key hides the button until
+            // a successful Test connection.
+            if (TackQuotesRegistrationForm::isKeyRevoked($client->lastFailure)) {
+                $this->module->markKeyRevoked($apiKey);
+            }
+            $status = is_array($client->lastFailure) ? (int) $client->lastFailure['status'] : 0;
+            $this->jsonError(
+                TackQuotesRegistrationForm::shopperError(
+                    $client->lastFailure,
+                    $result,
+                    $this->module->getTranslator()->trans('We could not send your quote request right now. Please try again later or contact the store.', [], 'Modules.Tackquotes.Shop')
+                ),
+                ($status === 400 || $status === 422) ? 422 : 502
+            );
 
             return;
         }
