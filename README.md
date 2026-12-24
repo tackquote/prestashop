@@ -337,7 +337,7 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   `OrderController`; confirm on a 9.2 shop with One Page Checkout switched on that a
   quote-only buyer still cannot place an order.
 
-## Registration policy, errors, revoked key and lifecycle (unreleased)
+## Registration policy, errors, revoked key and lifecycle (1.6.0)
 
 - **Registration policy.** The quote form shows the seller's own questions for an
   individual request, from TackQuote's `GET /integrations/prestashop/registration-config`,
@@ -370,6 +370,20 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### 1.6.0 (2026-12-24): your buyer questions on the quote form
+
+- **Your questions on the form.** The quote form now asks the questions you set up in
+  TackQuote's buyer settings, so a request that needs them is no longer refused. The form has
+  no company field, so questions meant only for companies are not asked. An older TackQuote
+  keeps the form as it was.
+- **Clearer errors for shoppers.** If a request fails, the shopper sees one plain line instead
+  of a technical message. Only a message that names a field to fix is shown as TackQuote wrote it.
+- **A refused key hides the button.** If TackQuote stops accepting this shop's API key, the
+  quote button hides until Test connection on the Configure page succeeds again.
+- **TackQuote hears when you enable, disable or uninstall the module**, so your TackQuote
+  workspace shows the shop's real state. A slow or older TackQuote never holds up the action.
+- Details: [Registration policy, errors, revoked key and lifecycle](#registration-policy-errors-revoked-key-and-lifecycle-160).
 
 ### 1.5.1 — 2026-12-22 — PrestaShop 1.7.5 or later
 
