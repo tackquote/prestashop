@@ -80,6 +80,38 @@
   box-sizing: border-box;
 }
 
+.tackquotes-lines {
+  max-height: 40vh;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tackquotes-lines li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.tackquotes-lines button {
+  flex: none;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tackquotes-option-grid {
+  clear: both;
+  margin: 24px 0;
+}
+
 .tackquotes-error {
   color: #c0392b;
   font-size: 13px;

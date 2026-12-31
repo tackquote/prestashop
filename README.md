@@ -70,12 +70,50 @@ This repository is source only. No PrestaShop Addons listing is claimed.
 5. Click **Save**, then **Test TackQuote connection** to confirm connectivity.
 6. Toggle "Show 'Request a Quote' button on product pages" and set the button
    label as desired.
+7. For the size and color grid, also give the key the `storefront:read` scope and switch on
+   "Show a size and color grid" (see *Size and color grid*).
 
 ### Uninstalling
 
 Uninstall removes the module's settings, hooks and saved TackQuote forms list. A
 `[tackquote_form …]` shortcode you placed in a CMS page is not removed: once the module is
 gone it shows on that page as plain text, so remove it from the page before uninstalling.
+
+## Size and color grid
+
+On a product with combinations, shoppers type a quantity for each size and color, then press
+*Add all to cart* or *Request a quote* once. It is off until you switch it on in the module's
+settings, and an update never switches it on.
+
+- **Needs:** the "Request a Quote" button switched on, a TackQuote that offers the grid (the
+  module asks its `ping` for `option_grid`, once an hour) and an API key with the
+  `storefront:read` scope. When one is missing the product page stays exactly as it is.
+- **Prices are your store's own.** The cart charges PrestaShop's prices, so the grid shows
+  those, with or without tax as the shopper's group sees them. No price is asked of, or taken
+  from, TackQuote. A price made for one single cart is not included, because the grid is priced
+  before the units are in the cart.
+- **Quantity discounts** follow *Shop Parameters > Product Settings > Quantity discounts based
+  on*: *products* counts all combinations together, *combinations* counts each on its own. What
+  is already in the cart counts too.
+- **"Show your prices in the grid to visitors"** is on by default. Switch it off and visitors
+  who are not signed in see no price in the grid. A group that may not see prices never does.
+- **Limits:** PrestaShop's stock, back order and minimum quantity rules, plus the smallest
+  quantity, step and largest you set in TackQuote. The cart checks them again when adding.
+- **No grid** for a product with customization fields, a pack, a product with more than 500
+  combinations, and one where two values of a group have the same name. Up to 100 boxes can be
+  filled in at a time.
+- **Quote requests** carry one line for each combination, with the options in the name, the
+  combination's own reference as SKU, and the store's price without tax at that quantity.
+- **Where it appears:** the `displayFooterProduct` hook, under the product. A theme that does
+  not call that hook shows no grid. A theme with its own copy of `quote_button.tpl` needs the
+  `tackquotes-lines` list from this version's copy, otherwise there is no grid either.
+
+`views/js/shared/option-grid.js` is a byte for byte copy of TackQuote's grid file; do not edit
+it here. `tests/OptionGridTest.php` checks its hash.
+
+Checked against the PrestaShop source of 1.7.5.0, 8.2.0, 8.2.9 and 9.0.0 (`Product`,
+`SpecificPrice`), of 1.7.5.0, 8.2.9 and 9.0.0 (`Cart`, `CartController`), and of the classic
+(8.2.9) and Hummingbird (2.1.3) product templates.
 
 ## What's real today
 
@@ -127,6 +165,8 @@ storefront button both work against a current Tack API.
   companyName?, lineItems: [{ sku, name, quantity, unitPrice, externalProductId }] }`
 
   Response: `{ id, quoteNumber, portalUrl, company, awaitingApproval }`
+- `POST /storefront-pricing/option-grid` (unreleased) → how the combinations lie in the grid and
+  what the seller's quantity rules say about the typed boxes. No buyer and no price is sent.
 - `GET /integrations/prestashop/general-forms` (since 1.5.0) → `{ forms: [{ id, name, slug,
   embedUrl }] }`. Asked only from the Configure page ("TackQuote forms on your pages"), at most
   once in five minutes or when *Refresh the form list* is pressed.
@@ -370,6 +410,12 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### Unreleased: the size and color grid
+
+- New: a size and color grid on products with combinations, off by default (see *Size and color
+  grid*). It adds one hook (`displayFooterProduct`) and two settings, registered on update by
+  `upgrade/upgrade-1.7.0.php`, so the release that ships it must be 1.7.0 or later.
 
 ### 1.6.0 (2026-12-24): your buyer questions on the quote form
 

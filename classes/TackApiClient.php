@@ -451,6 +451,26 @@ class TackApiClient
     }
 
     /**
+     * request() with its own timeout, for a call a shopper waits on.
+     *
+     * @param int $seconds
+     * @param string $method
+     * @param string $path
+     * @param array|null $body
+     *
+     * @return array|string decoded answer on 2xx, or an error message
+     */
+    public function requestWithin($seconds, $method, $path, $body = null)
+    {
+        if ($this->apiKey === '') {
+            return 'No TackQuote API key configured.';
+        }
+        $result = $this->withTimeoutCall($seconds, $method, $path, $body);
+
+        return $result['error'] !== null ? $result['error'] : $result['data'];
+    }
+
+    /**
      * One exchange with another timeout, restoring the usual one afterwards.
      *
      * @return array{status: int, data: array, error: string|null}

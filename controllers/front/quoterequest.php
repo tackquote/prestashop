@@ -63,7 +63,11 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
             return;
         }
 
-        $lineItems = $this->buildLineItems($productId, $quantity);
+        // The size and color grid sends several combinations of one product at once.
+        $gridLines = Tools::getValue('lines');
+        $lineItems = $gridLines === false
+            ? $this->buildLineItems($productId, $quantity)
+            : $this->module->optionGridQuoteLines($productId, $gridLines);
         if (empty($lineItems)) {
             $this->jsonError($this->module->getTranslator()->trans('No product to quote.', [], 'Modules.Tackquotes.Shop'), 400);
 

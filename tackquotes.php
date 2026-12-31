@@ -19,6 +19,7 @@ require_once dirname(__FILE__) . '/classes/TackApiClient.php';
 require_once dirname(__FILE__) . '/classes/TackQuoteOnlyMode.php';
 require_once dirname(__FILE__) . '/classes/TackGeneralForms.php';
 require_once dirname(__FILE__) . '/classes/TackQuotesRegistrationForm.php';
+require_once dirname(__FILE__) . '/classes/TackOptionGrid.php';
 
 use PrestaShop\PrestaShop\Core\Module\WidgetInterface;
 
@@ -183,6 +184,9 @@ class TackQuotes extends Module implements WidgetInterface
             && Configuration::updateValue(self::CONFIG_QUOTE_ONLY_SCOPE, TackQuoteOnlyMode::SCOPE_EVERYONE)
             && Configuration::updateValue(self::CONFIG_QUOTE_ONLY_GROUPS, '')
             && Configuration::updateValue(self::CONFIG_QUOTE_ONLY_PRICES, 1)
+            // The size and color grid ships OFF too; its prices for visitors ship on.
+            && Configuration::updateValue(TackOptionGrid::CONFIG_ENABLED, 0)
+            && Configuration::updateValue(TackOptionGrid::CONFIG_VISITOR_PRICES, 1)
             && $this->registerHook('displayProductActions')
             // The quote CTA's fallback homes. See hookDisplayProductAdditionalInfo()
             // for why displayProductActions alone is not survivable.
@@ -194,7 +198,9 @@ class TackQuotes extends Module implements WidgetInterface
             // {hook h='displayTackQuoteForm' form='<slug>'} or {widget name='tackquotes' form='<slug>'};
             // a CMS page with [tackquote_form slug="<slug>"] (filterCmsContent).
             && $this->registerHook('displayTackQuoteForm')
-            && $this->registerHook('filterCmsContent');
+            && $this->registerHook('filterCmsContent')
+            // 1.7.0: the size and color grid, under the product (see hookDisplayFooterProduct()).
+            && $this->registerHook('displayFooterProduct');
     }
 
     /**
@@ -226,7 +232,11 @@ class TackQuotes extends Module implements WidgetInterface
             && Configuration::deleteByName(TackGeneralForms::CONFIG_FORMS_UNTIL)
             && Configuration::deleteByName(self::CONFIG_KEY_REVOKED)
             && Configuration::deleteByName(self::CONFIG_REGISTRATION_POLICY)
-            && Configuration::deleteByName(self::CONFIG_REGISTRATION_UNTIL);
+            && Configuration::deleteByName(self::CONFIG_REGISTRATION_UNTIL)
+            && Configuration::deleteByName(TackOptionGrid::CONFIG_ENABLED)
+            && Configuration::deleteByName(TackOptionGrid::CONFIG_VISITOR_PRICES)
+            && Configuration::deleteByName(TackOptionGrid::CONFIG_SUPPORTED)
+            && Configuration::deleteByName(TackOptionGrid::CONFIG_SUPPORTED_UNTIL);
     }
 
     /**
@@ -588,6 +598,8 @@ class TackQuotes extends Module implements WidgetInterface
         $quoteOnlyScope = TackQuoteOnlyMode::normalizeScope(Tools::getValue(self::CONFIG_QUOTE_ONLY_SCOPE));
         $quoteOnlyGroups = $this->submittedQuoteOnlyGroupIds();
         $quoteOnlyPrices = (int) Tools::getValue(self::CONFIG_QUOTE_ONLY_PRICES);
+        $optionGrid = (int) Tools::getValue(TackOptionGrid::CONFIG_ENABLED);
+        $gridVisitorPrices = (int) Tools::getValue(TackOptionGrid::CONFIG_VISITOR_PRICES);
 
         $errors = [];
         if ($apiUrl === '' || !Validate::isAbsoluteUrl($apiUrl)) {
@@ -640,6 +652,9 @@ class TackQuotes extends Module implements WidgetInterface
         Configuration::updateValue(self::CONFIG_QUOTE_ONLY_SCOPE, $quoteOnlyScope);
         Configuration::updateValue(self::CONFIG_QUOTE_ONLY_GROUPS, implode(',', $quoteOnlyGroups));
         Configuration::updateValue(self::CONFIG_QUOTE_ONLY_PRICES, $quoteOnlyPrices);
+        Configuration::updateValue(TackOptionGrid::CONFIG_ENABLED, $optionGrid);
+        Configuration::updateValue(TackOptionGrid::CONFIG_VISITOR_PRICES, $gridVisitorPrices);
+        TackOptionGrid::forgetSupport();
 
         return $this->displayConfirmation($this->htmlText($this->trans('TackQuote settings saved.', [], 'Modules.Tackquotes.Admin')));
     }
@@ -662,6 +677,7 @@ class TackQuotes extends Module implements WidgetInterface
             case TackApiClient::CONNECTION_OK:
                 // Lane n10 G5: TackQuote accepts the key again, so the hidden button returns.
                 Configuration::updateValue(self::CONFIG_KEY_REVOKED, '');
+                TackOptionGrid::forgetSupport();
 
                 return $this->displayConfirmation($this->htmlText($this->trans('Connected to TackQuote successfully.', [], 'Modules.Tackquotes.Admin')));
             case TackApiClient::CONNECTION_KEY_REJECTED:
@@ -820,6 +836,28 @@ class TackQuotes extends Module implements WidgetInterface
                         ],
                         'desc' => $this->trans('PrestaShop hides prices whenever catalog mode is on unless "with prices" is also on. Leave this enabled to keep list prices on show; disable it for a price-on-request catalog.', [], 'Modules.Tackquotes.Admin'),
                     ],
+                    [
+                        'type' => 'switch',
+                        'label' => $this->trans('Show a size and color grid', [], 'Modules.Tackquotes.Admin'),
+                        'name' => TackOptionGrid::CONFIG_ENABLED,
+                        'is_bool' => true,
+                        'values' => [
+                            ['id' => 'option_grid_on', 'value' => 1, 'label' => $this->trans('Yes', [], 'Modules.Tackquotes.Admin')],
+                            ['id' => 'option_grid_off', 'value' => 0, 'label' => $this->trans('No', [], 'Modules.Tackquotes.Admin')],
+                        ],
+                        'desc' => $this->trans('On products with combinations, shoppers type a quantity for each size and color, then add them all to the cart or request one quote. It needs the "Request a Quote" button switched on. Products with customization fields and packs keep the normal form.', [], 'Modules.Tackquotes.Admin'),
+                    ],
+                    [
+                        'type' => 'switch',
+                        'label' => $this->trans('Show your prices in the grid to visitors', [], 'Modules.Tackquotes.Admin'),
+                        'name' => TackOptionGrid::CONFIG_VISITOR_PRICES,
+                        'is_bool' => true,
+                        'values' => [
+                            ['id' => 'grid_prices_on', 'value' => 1, 'label' => $this->trans('Yes', [], 'Modules.Tackquotes.Admin')],
+                            ['id' => 'grid_prices_off', 'value' => 0, 'label' => $this->trans('No', [], 'Modules.Tackquotes.Admin')],
+                        ],
+                        'desc' => $this->trans('Visitors who are not signed in see the prices your store charges. Switch this off to show them no price in the grid. It does not change the rest of the product page.', [], 'Modules.Tackquotes.Admin'),
+                    ],
                 ],
                 'submit' => [
                     'title' => $this->trans('Save', [], 'Modules.Tackquotes.Admin'),
@@ -845,6 +883,8 @@ class TackQuotes extends Module implements WidgetInterface
             self::CONFIG_QUOTE_ONLY => (int) Configuration::get(self::CONFIG_QUOTE_ONLY),
             self::CONFIG_QUOTE_ONLY_SCOPE => TackQuoteOnlyMode::normalizeScope(Configuration::get(self::CONFIG_QUOTE_ONLY_SCOPE)),
             self::CONFIG_QUOTE_ONLY_PRICES => (int) Configuration::get(self::CONFIG_QUOTE_ONLY_PRICES),
+            TackOptionGrid::CONFIG_ENABLED => (int) Configuration::get(TackOptionGrid::CONFIG_ENABLED),
+            TackOptionGrid::CONFIG_VISITOR_PRICES => (int) Configuration::get(TackOptionGrid::CONFIG_VISITOR_PRICES),
         ];
 
         // HelperForm renders a 'checkbox' input as one field per row named
@@ -1075,6 +1115,115 @@ class TackQuotes extends Module implements WidgetInterface
     }
 
     /**
+     * The size and color grid's empty element, under the product.
+     *
+     * Hook: displayFooterProduct, called once by product.tpl's product_footer block, full
+     * width and outside everything a combination change replaces (classic theme, 8.2.9).
+     * A theme that does not call it shows no grid and loses nothing.
+     *
+     * @param array $params hook params, includes 'product'
+     *
+     * @return string
+     */
+    public function hookDisplayFooterProduct($params)
+    {
+        if (!$this->isOptionGridReady()) {
+            return '';
+        }
+        $product = is_array($params) && isset($params['product']) ? $params['product'] : null;
+        $productId = is_object($product) && isset($product->id) ? (int) $product->id : 0;
+        // A LazyArray on 1.7 and later: an object that is read like an array.
+        if (!$productId && (is_array($product) || $product instanceof ArrayAccess) && isset($product['id_product'])) {
+            $productId = (int) $product['id_product'];
+        }
+        if ($this->optionGrid()->product($productId) === null) {
+            return '';
+        }
+        $this->context->smarty->assign([
+            'tackquotes_grid_product' => $productId,
+            'tackquotes_grid_url' => $this->context->link->getModuleLink('tackquotes', 'optiongrid', [], true),
+            'tackquotes_grid_cart_url' => $this->context->link->getPageLink('cart', null, null, ['action' => 'show']),
+            'tackquotes_grid_script' => $this->getPathUri() . 'views/js/shared/option-grid.js?v=' . $this->version,
+        ]);
+
+        return $this->fetch('module:tackquotes/views/templates/hook/option_grid.tpl');
+    }
+
+    /**
+     * Can a grid be drawn at all? Its quote button uses the quote form, so it needs that
+     * too, and a TackQuote that says it has the grid.
+     *
+     * @return bool
+     */
+    protected function isOptionGridReady()
+    {
+        return TackOptionGrid::isEnabled() && $this->isQuoteCtaReady() && $this->optionGrid()->isSupported();
+    }
+
+    /** @return TackOptionGrid */
+    public function optionGrid()
+    {
+        return new TackOptionGrid($this->context, $this->connectionClient());
+    }
+
+    /**
+     * The grid's lines of one quote request; empty when there is nothing to quote.
+     *
+     * @param int $productId
+     * @param mixed $lines posted JSON
+     *
+     * @return array
+     */
+    public function optionGridQuoteLines($productId, $lines)
+    {
+        $grid = $this->optionGrid();
+        $product = TackOptionGrid::isEnabled() ? $grid->product($productId) : null;
+
+        return $product === null ? [] : $grid->quoteLines($product, TackOptionGrid::parseLines($lines, TackOptionGrid::MAX_VARIANTS));
+    }
+
+    /**
+     * One request of the grid's script, as [HTTP status, body].
+     *
+     * @param string $do grid, check or add
+     * @param int $productId
+     * @param mixed $lines posted JSON
+     * @param string $token the shop's front office token, needed to add
+     *
+     * @return array
+     */
+    public function answerOptionGrid($do, $productId, $lines, $token)
+    {
+        $unavailable = [503, ['success' => false, 'code' => 'unavailable']];
+        if (!$this->isOptionGridReady()) {
+            return $unavailable;
+        }
+        $grid = $this->optionGrid();
+        $product = $grid->product($productId);
+        $data = null;
+        if ($do === 'grid') {
+            $data = $product === null ? null : $grid->describe($product);
+            if ($data === null) {
+                $data = ['status' => 'none'];
+            }
+        } elseif ($product !== null && $do === 'check') {
+            $data = $grid->evaluate($product, TackOptionGrid::parseLines($lines));
+        } elseif ($product !== null && $do === 'add') {
+            // CartController's own two conditions: a real visitor (no carts for robots),
+            // and this shop's token.
+            if (!$this->context->cookie->exists() || !hash_equals((string) Tools::getToken(false), (string) $token)) {
+                return [403, ['success' => false, 'code' => 'token']];
+            }
+            $typed = TackOptionGrid::parseLines($lines);
+            if ($typed && count($typed) <= TackOptionGrid::MAX_LINES) {
+                $data = $grid->add($product, $typed);
+            }
+        }
+
+        return $data === null ? $unavailable : [200, ['success' => true, 'data' => $data]];
+    }
+
+    /**
      * Enqueue the button's CSS/JS on product pages only.
      *
      * @param array $params
@@ -1096,6 +1245,12 @@ class TackQuotes extends Module implements WidgetInterface
             'tackquotes-script',
             'modules/' . $this->name . '/views/js/tackquotes.js'
         );
+        if ($this->isOptionGridReady()) {
+            $this->context->controller->registerJavascript(
+                'tackquotes-option-grid',
+                'modules/' . $this->name . '/views/js/option-grid.js'
+            );
+        }
     }
 
     /**

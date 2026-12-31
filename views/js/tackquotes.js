@@ -32,8 +32,69 @@
       return;
     }
 
-    openBtn.addEventListener('click', function () {
+    // What the form is about: this product and its quantity box, or the combinations the
+    // size and color grid (option-grid.js) added.
+    var gridLines = [];
+    var removeLabel = '';
+    var aboutGrid = false;
+    var linesEl = document.getElementById('tackquotes-lines');
+    var quantityEl = document.getElementById('tackquotes-quantity');
+
+    function showForm(withGrid) {
+      aboutGrid = withGrid && gridLines.length > 0;
+      if (quantityEl && quantityEl.parentElement) {
+        quantityEl.parentElement.style.display = aboutGrid ? 'none' : '';
+      }
+      if (linesEl) {
+        linesEl.style.display = aboutGrid ? '' : 'none';
+        linesEl.textContent = '';
+        gridLines.forEach(function (line) {
+          var item = document.createElement('li');
+          var name = document.createElement('span');
+          name.textContent = line.quantity + ' \u00d7 ' + line.name;
+          var remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = removeLabel;
+          remove.setAttribute('aria-label', removeLabel + ' ' + line.name);
+          remove.addEventListener('click', function () {
+            gridLines.splice(gridLines.indexOf(line), 1);
+            if (gridLines.length) showForm(true);
+            else modal.style.display = 'none';
+          });
+          item.appendChild(name);
+          item.appendChild(remove);
+          linesEl.appendChild(item);
+        });
+      }
+      if (submitBtn) submitBtn.disabled = false;
+      if (errorEl) errorEl.style.display = 'none';
+      if (successEl) successEl.style.display = 'none';
       modal.style.display = 'flex';
+    }
+
+    // Without the list in the template the shopper could not see what is asked, so a theme
+    // that overrides quote_button.tpl with an older copy gets no grid.
+    if (linesEl) {
+      window.TackQuotesForm = {
+        /** Lines `{id, name, quantity}`; the same combination again adds up. */
+        add: function (lines, remove) {
+          removeLabel = remove;
+          lines.forEach(function (line) {
+            var same = gridLines.filter(function (kept) {
+              return kept.id === line.id;
+            })[0];
+            if (same) same.quantity += line.quantity;
+            else gridLines.push({ id: line.id, name: line.name, quantity: line.quantity });
+          });
+        },
+        open: function () {
+          showForm(true);
+        },
+      };
+    }
+
+    openBtn.addEventListener('click', function () {
+      showForm(false);
     });
 
     if (closeBtn) {
@@ -63,6 +124,17 @@
         body.set('note', note);
         body.set('quantity', quantity);
         body.set('product_id', productId);
+        var sentLines = aboutGrid;
+        if (sentLines) {
+          body.set(
+            'lines',
+            JSON.stringify(
+              gridLines.map(function (line) {
+                return { id: line.id, quantity: line.quantity };
+              })
+            )
+          );
+        }
         // Read defensively: a merchant override of quote_button.tpl may not carry the name
         // inputs, and reading .value off null would throw and take the whole submission
         // with it. Sent even when blank — the front controller is what decides that a
@@ -99,6 +171,11 @@
                 'Could not create the quote. Please try again.';
               errorEl.style.display = 'block';
               return;
+            }
+            if (sentLines) {
+              // Sent once: another press must not ask for the same lines again.
+              gridLines = [];
+              submitBtn.disabled = true;
             }
             successEl.textContent = openBtn.getAttribute('data-msg-success');
             successEl.style.display = 'block';

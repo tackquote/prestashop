@@ -68,6 +68,8 @@
                 <input type="text" id="tackquotes-lastname" autocomplete="family-name"
                        value="{$tackquotes_customer_lastname|escape:'html':'UTF-8'}">
             </div>
+            {* The combinations added from the size and color grid, filled in by tackquotes.js. *}
+            <ul class="tackquotes-lines" id="tackquotes-lines" style="display:none;"></ul>
             <div class="tackquotes-field">
                 <label for="tackquotes-quantity">{l s='Quantity' d='Modules.Tackquotes.Shop'}</label>
                 <input type="number" id="tackquotes-quantity" value="1" min="1">
