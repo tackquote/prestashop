@@ -19,6 +19,8 @@
  *   G9 quoteLines(): accept a combination of another product, or send externalProductId.
  *   G10 add(): treat -1 from Cart::updateQty() as added (drop `=== true`).
  *   G11 canBuy(): ignore catalog mode.
+ *   G12 evaluate(): let layout() ask, or drop rulesBroken().
+ *   G13 countAsk(): always yes. layout(): forget the old layout.
  *
  * Run: php tests/OptionGridTest.php   (exit 0 = all passed)
  */
@@ -312,7 +314,7 @@ check('the answer is kept, not asked on every page', $m->client->count(PING) ===
 $m = module();
 unset($m->client->answers[PING]);
 check('TackQuote away: nothing', !mounted($m));
-check('a failure is kept for a minute only', Configuration::get(TackOptionGrid::CONFIG_SUPPORTED_UNTIL) <= time() + 60);
+check('asked again after half an hour', abs(Configuration::get(TackOptionGrid::CONFIG_SUPPORTED_UNTIL) - time() - 1800) < 5);
 $m = module();
 Configuration::updateValue(TackQuotes::CONFIG_API_KEY, '');
 check('no API key: nothing', !mounted($m));
@@ -426,10 +428,13 @@ Configuration::set('PS_CATALOG_MODE', 1);
 $data = $m->answerOptionGrid('check', 7, lines([11 => 2]), '')[1]['data'];
 check('catalog and quote-only mode: quote only', $data['problems'][0]['code'] === 'CART_NOT_AVAILABLE');
 $m = module();
-$m->client->answers[GRID] = [200, json_encode(['status' => 'ok', 'answer' => ['lines' => [], 'problems' => [['id' => '11', 'code' => 'PACK_SIZE', 'message' => 'x', 'blocks' => 'all', 'limit' => 6]]]])];
+rules($m, ['min' => 6, 'step' => 6, 'max' => 24]);
 Product::$rows[0]['quantity'] = Product::$rows[3]['quantity'] = 0;
+$m->answerOptionGrid('grid', 7, false, '');
 $data = $m->answerOptionGrid('check', 7, lines([11 => 2]), '')[1]['data'];
-check('the seller\'s rule first, one sentence for a box', array_column($data['problems'], 'code') === ['PACK_SIZE']);
+check('the seller\'s rule first, one sentence for a box', array_column($data['problems'], 'code') === ['ORDER_MULTIPLE']);
+$m = module();
+Product::$rows[0]['quantity'] = Product::$rows[3]['quantity'] = 0;
 unset($m->client->answers[GRID]);
 $data = $m->answerOptionGrid('check', 7, lines([11 => 2]), '')[1]['data'];
 check('TackQuote away: the shop\'s prices and rules still answer', $data['lines'][0]['unitPrice'] === 12.0 && $data['problems'][0]['code'] === 'SOLD_OUT');
@@ -437,6 +442,69 @@ $m = module();
 $many = array_fill(1, 101, 1);
 $data = $m->answerOptionGrid('check', 7, lines($many), '')[1]['data'];
 check('more than 100 boxes are told so, not cut off', $data['problems'][0]['code'] === 'TOO_MANY_LINES' && $m->client->count(GRID) === 0);
+
+echo "The seller's TackQuote allowance\n";
+/** Give combination 11, or the whole grid, the seller's rules. */
+function rules($m, array $cell, array $grid = [])
+{
+    $answer = json_decode($m->client->answers[GRID][1], true);
+    $answer['grid'] = $grid + $answer['grid'];
+    $answer['grid']['cells'][0] = $cell + $answer['grid']['cells'][0];
+    $m->client->answers[GRID][1] = json_encode($answer);
+}
+function told($m, array $units)
+{
+    return array_map(function ($p) {
+        return [$p['id'], $p['code'], isset($p['limit']) ? $p['limit'] : null, isset($p['use']) ? $p['use'] : null];
+    }, $m->answerOptionGrid('check', 7, lines($units), '')[1]['data']['problems']);
+}
+/** Every kept layout is past its time. */
+function expire()
+{
+    foreach (glob(_PS_CACHE_DIR_ . 'tackquotes/grid-*') as $file) {
+        file_put_contents($file, json_encode(['until' => 1] + json_decode(file_get_contents($file), true)));
+    }
+}
+$m = module();
+rules($m, ['min' => 12, 'step' => 6, 'max' => 18]);
+$m->answerOptionGrid('grid', 7, false, '');
+check('the layout holds the seller\'s rules', told($m, [11 => 5]) === [['11', 'ORDER_MULTIPLE', 6, 12]]
+    && told($m, [11 => 6]) === [['11', 'MIN_ORDER_QTY', 12, 12]] && told($m, [11 => 12]) === [] && told($m, [12 => 1]) === []);
+Product::$fields = ['out_of_stock' => 1];
+check('and its largest number', told($m, [11 => 24]) === [['11', 'MAX_ORDER_QTY', 18, 18]] && told($m, [11 => 20]) === [['11', 'ORDER_MULTIPLE', 6, 18]]);
+$m = module();
+rules($m, [], ['minTotal' => 4, 'maxTotal' => 10]);
+$m->answerOptionGrid('grid', 7, false, '');
+check('and the totals across all options', told($m, [11 => 1, 12 => 2]) === [[null, 'MIN_PARENT_QTY', 4, null]]
+    && told($m, [11 => 6, 12 => 6]) === [[null, 'MAX_PARENT_QTY', 10, null]] && told($m, [11 => 2, 12 => 2]) === []);
+expire();
+for ($i = 1; $i < 60; ++$i) {
+    told($m, [11 => $i]);
+}
+check('typed numbers never reach TackQuote, an old layout still speaks', $m->client->count(GRID) === 1 && told($m, [11 => 1])[0][1] === 'MIN_PARENT_QTY');
+$m = module();
+told($m, [11 => 1]);
+check('not without a layout either', $m->client->count(GRID) === 0);
+$m = module();
+$m->client->answers[GRID] = [500, ''];
+for ($i = 0; $i < 5; ++$i) {
+    $m->answerOptionGrid('grid', 7, false, '');
+}
+check('no answer: not asked again on the next page', $m->client->count(GRID) === 1);
+$m = module();
+for ($i = 0; $i < 230; ++$i) {
+    Product::$rows[0]['attribute_name'] = Product::$rows[2]['attribute_name'] = 'S' . $i;
+    $m->answerOptionGrid('grid', 7, false, '');
+}
+check('a robot walking through products stops at 200 a day', $m->client->count(GRID) === 200);
+$m = module();
+$m->answerOptionGrid('grid', 7, false, '');
+expire();
+file_put_contents(glob(_PS_CACHE_DIR_ . 'tackquotes/asked-*')[0], json_encode(['day' => gmdate('Y-m-d'), 'asked' => 200]));
+check('and shoppers keep the layouts there are', $m->answerOptionGrid('grid', 7, false, '')[1]['data']['status'] === 'ok' && $m->client->count(GRID) === 1);
+file_put_contents(glob(_PS_CACHE_DIR_ . 'tackquotes/asked-*')[0], json_encode(['day' => '2020-01-01', 'asked' => 200]));
+$m->answerOptionGrid('grid', 7, false, '');
+check('until the next day', $m->client->count(GRID) === 2);
 
 echo "Adding to the cart\n";
 $m = module();

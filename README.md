@@ -97,6 +97,10 @@ settings, and an update never switches it on.
   is already in the cart counts too.
 - **"Show your prices in the grid to visitors"** is on by default. Switch it off and visitors
   who are not signed in see no price in the grid. A group that may not see prices never does.
+- **Calls to TackQuote:** what shoppers type is checked in your store. TackQuote is only asked how a
+  product's options lie in the grid and for its quantity rules, once in 12 hours for a product and
+  language, and for 200 products a day at most, so visitors cannot use up your monthly API calls. A rule
+  you change in TackQuote can take 12 hours to show.
 - **Limits:** PrestaShop's stock, back order and minimum quantity rules, plus the smallest
   quantity, step and largest you set in TackQuote. The cart checks them again when adding.
 - **No grid** for a product with customization fields, a pack, a product with more than 500
@@ -166,7 +170,7 @@ storefront button both work against a current Tack API.
 
   Response: `{ id, quoteNumber, portalUrl, company, awaitingApproval }`
 - `POST /storefront-pricing/option-grid` (unreleased) → how the combinations lie in the grid and
-  what the seller's quantity rules say about the typed boxes. No buyer and no price is sent.
+  the seller's quantity rules for them. No buyer, no price and no typed quantity is sent.
 - `GET /integrations/prestashop/general-forms` (since 1.5.0) → `{ forms: [{ id, name, slug,
   embedUrl }] }`. Asked only from the Configure page ("TackQuote forms on your pages"), at most
   once in five minutes or when *Refresh the form list* is pressed.

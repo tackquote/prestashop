@@ -47,10 +47,18 @@ class TackOptionGrid
     const MAX_LINES = 100;
     const MAX_QUANTITY = 100000;
 
-    /** Seconds the capability and a layout are kept, and how long a failure is. */
+    /**
+     * Every call counts toward the seller's monthly TackQuote allowance, so TackQuote is asked
+     * about the PRODUCT, never about what a shopper types. A product changed here is asked
+     * about again at once; a rule changed in TackQuote shows within TTL_LAYOUT.
+     */
     const TTL_SUPPORTED = 3600;
-    const TTL_LAYOUT = 300;
-    const TTL_FAILED = 60;
+    const TTL_LAYOUT = 43200;
+    /** Seconds until asking again: after "no grid route here", and after no answer. */
+    const TTL_UNSUPPORTED = 1800;
+    const TTL_FAILED = 300;
+    /** Layouts the whole store may ask for in a day, whoever causes it. */
+    const ASKS_A_DAY = 200;
 
     /** @var Context */
     private $context;
@@ -75,8 +83,8 @@ class TackOptionGrid
     }
 
     /**
-     * Does this TackQuote have the grid route? Its ping says so. Asked once an hour; a
-     * failed ask is kept a minute, so a TackQuote that is away does not slow every page.
+     * Does this TackQuote have the grid route? Its ping says so. Asked once an hour,
+     * and every half hour while it is not there.
      *
      * @return bool
      */
@@ -90,7 +98,7 @@ class TackOptionGrid
         Configuration::updateValue(self::CONFIG_SUPPORTED, $supported ? 1 : 0);
         Configuration::updateValue(
             self::CONFIG_SUPPORTED_UNTIL,
-            (string) (time() + (is_array($capabilities) ? self::TTL_SUPPORTED : self::TTL_FAILED))
+            (string) (time() + ($supported ? self::TTL_SUPPORTED : self::TTL_UNSUPPORTED))
         );
 
         return $supported;
@@ -233,13 +241,11 @@ class TackOptionGrid
             return null;
         }
 
-        $answer = $this->ask($options, $lines);
-        if (is_array($answer) && isset($answer['status']) && $answer['status'] === 'none') {
+        $layout = $this->layout((int) $product->id, $options, false);
+        if (isset($layout['status']) && $layout['status'] === 'none') {
             return null;
         }
-        $problems = is_array($answer) && isset($answer['answer']['problems']) && is_array($answer['answer']['problems'])
-            ? array_values(array_filter($answer['answer']['problems'], 'is_array'))
-            : [];
+        $problems = isset($layout['grid']) && is_array($layout['grid']) ? $this->rulesBroken($layout['grid'], $lines) : [];
         $judged = array_filter(array_column($problems, 'id'));
 
         $shown = $this->pricesShown($product);
@@ -394,51 +400,129 @@ class TackOptionGrid
     // ── TackQuote ───────────────────────────────────────────────────────────
 
     /**
-     * The laid out grid, kept five minutes in PrestaShop's own cache directory: one file
-     * for each product, language and shop, cleared with the shop's cache. It holds no
-     * price, stock or person. A failure is kept a minute as "no grid".
+     * The laid out grid with the seller's quantity rules, kept in PrestaShop's own cache
+     * directory: one file for each product, language and shop, cleared with the shop's
+     * cache. It holds no price, stock or person. An old one stays in use while TackQuote
+     * is away or was asked often enough today.
      *
      * @param int $idProduct
      * @param array $options
+     * @param bool $mayAsk false: only what is kept, TackQuote is never asked
      *
-     * @return array
+     * @return array|null null when there is nothing to go by
      */
-    private function layout($idProduct, array $options)
+    private function layout($idProduct, array $options, $mayAsk = true)
     {
-        $file = $this->layoutFile($idProduct);
-        $asked = sha1((string) json_encode([
-            $options['options'],
-            $options['variants'],
-            (string) Configuration::get(TackQuotes::CONFIG_API_URL),
-            TackQuotesRegistrationForm::revokedMarker((string) Configuration::get(TackQuotes::CONFIG_API_KEY)),
-        ]));
+        $file = $this->cacheFile('grid-' . (int) $this->context->shop->id . '-' . (int) $this->context->language->id . '-' . (int) $idProduct);
+        $account = sha1(Configuration::get(TackQuotes::CONFIG_API_URL)
+            . '|' . TackQuotesRegistrationForm::revokedMarker((string) Configuration::get(TackQuotes::CONFIG_API_KEY)));
+        $asked = sha1((string) json_encode([$options['options'], $options['variants'], $account]));
         $kept = $file !== '' && is_file($file) ? json_decode((string) @file_get_contents($file), true) : null;
-        if (is_array($kept) && isset($kept['asked'], $kept['until'], $kept['answer'])
-            && $kept['asked'] === $asked && $kept['until'] > time() && is_array($kept['answer'])) {
-            return $kept['answer'];
+        $kept = is_array($kept) && isset($kept['asked'], $kept['until']) && $kept['asked'] === $asked ? $kept : null;
+        $old = isset($kept['answer']) && is_array($kept['answer']) ? $kept['answer'] : null;
+        if (!$mayAsk || ($kept !== null && $kept['until'] > time())
+            || !self::countAsk($this->cacheFile('asked-' . substr($account, 0, 16)))) {
+            return $old;
         }
-        $answer = $this->ask($options, null);
+        $answer = $this->ask($options);
         $failed = !is_array($answer);
         if ($failed) {
-            $answer = ['status' => 'none'];
+            $answer = $old;
         }
-        if ($file !== '') {
-            @file_put_contents($file, (string) json_encode([
-                'asked' => $asked,
-                'until' => time() + ($failed ? self::TTL_FAILED : self::TTL_LAYOUT),
-                'answer' => $answer,
-            ]), LOCK_EX);
-        }
+        @file_put_contents($file, (string) json_encode([
+            'asked' => $asked,
+            'until' => time() + ($failed ? self::TTL_FAILED : self::TTL_LAYOUT),
+            'answer' => $answer,
+        ]), LOCK_EX);
 
         return $answer;
     }
 
     /**
-     * @param int $idProduct
+     * Count one more question to TackQuote, or refuse it: a robot walking through every
+     * product must not use up the seller's allowance. Locked, so that many requests at once
+     * are still counted one by one. Nowhere to count means not asking.
+     *
+     * @param string $file
+     *
+     * @return bool
+     */
+    private static function countAsk($file)
+    {
+        $handle = $file === '' ? false : @fopen($file, 'c+');
+        if (!$handle) {
+            return false;
+        }
+        flock($handle, LOCK_EX);
+        $kept = json_decode((string) stream_get_contents($handle), true);
+        $day = gmdate('Y-m-d');
+        $asked = is_array($kept) && isset($kept['day'], $kept['asked']) && $kept['day'] === $day ? (int) $kept['asked'] : 0;
+        $may = $asked < self::ASKS_A_DAY;
+        if ($may) {
+            ftruncate($handle, 0);
+            rewind($handle);
+            fwrite($handle, (string) json_encode(['day' => $day, 'asked' => $asked + 1]));
+        }
+        fclose($handle);
+
+        return $may;
+    }
+
+    /**
+     * The seller's rules the typed units break, read from the kept layout. A box's `min` is
+     * already a multiple of its `step`, which joins the pack size and the order multiple.
+     * What the cart holds is not counted, as in TackQuote.
+     *
+     * @param array $grid
+     * @param array<int, int> $lines combination id => units
+     *
+     * @return array
+     */
+    private function rulesBroken(array $grid, array $lines)
+    {
+        $problems = [];
+        $total = 0;
+        foreach (isset($grid['cells']) && is_array($grid['cells']) ? $grid['cells'] : [] as $cell) {
+            $id = isset($cell['id']) ? (string) $cell['id'] : '';
+            if (!isset($lines[$id])) {
+                continue;
+            }
+            $quantity = (int) $lines[$id];
+            $total += $quantity;
+            $step = max(1, isset($cell['step']) ? (int) $cell['step'] : 1);
+            $min = max(1, isset($cell['min']) ? (int) $cell['min'] : 1);
+            $max = isset($cell['max']) && is_numeric($cell['max']) ? (int) floor($cell['max']) : null;
+            if ($quantity % $step !== 0) {
+                $broken = ['ORDER_MULTIPLE', $step];
+            } elseif ($quantity < $min) {
+                $broken = ['MIN_ORDER_QTY', $min];
+            } elseif ($max !== null && $quantity > $max) {
+                $broken = ['MAX_ORDER_QTY', $max];
+            } else {
+                continue;
+            }
+            $use = max($min, (int) ceil($quantity / $step) * $step);
+            if ($max !== null && $use > $max) {
+                $use = (int) floor($max / $step) * $step;
+            }
+            $problems[] = $this->problem($id, $broken[0], 'all', ['limit' => $broken[1]] + ($use >= $min ? ['use' => $use] : []));
+        }
+        foreach (['minTotal' => 'MIN_PARENT_QTY', 'maxTotal' => 'MAX_PARENT_QTY'] as $key => $code) {
+            $limit = isset($grid[$key]) && is_numeric($grid[$key]) ? $grid[$key] + 0 : null;
+            if ($total > 0 && $limit !== null && ($key === 'minTotal' ? $total < $limit : $total > $limit)) {
+                $problems[] = $this->problem(null, $code, 'all', ['limit' => $limit, 'actual' => $total]);
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @param string $name
      *
      * @return string '' when nothing can be kept
      */
-    private function layoutFile($idProduct)
+    private function cacheFile($name)
     {
         if (!defined('_PS_CACHE_DIR_')) {
             return '';
@@ -448,26 +532,20 @@ class TackOptionGrid
             return '';
         }
 
-        return $dir . '/grid-' . (int) $this->context->shop->id . '-' . (int) $this->context->language->id . '-' . (int) $idProduct . '.json';
+        return $dir . '/' . $name . '.json';
     }
 
     /**
      * @param array $options optionsOf()
-     * @param array<int, int>|null $lines typed units, or null for the layout
      *
      * @return array|string TackQuote's answer, or an error message for the log only
      */
-    private function ask(array $options, $lines)
+    private function ask(array $options)
     {
-        $body = ['options' => $options['options'], 'variants' => $options['variants']];
-        if ($lines !== null) {
-            $body['lines'] = [];
-            foreach ($lines as $id => $quantity) {
-                $body['lines'][] = ['id' => (string) $id, 'quantity' => $quantity];
-            }
-        }
-
-        return $this->client->requestWithin(self::TIMEOUT, 'POST', self::PATH, $body);
+        return $this->client->requestWithin(self::TIMEOUT, 'POST', self::PATH, [
+            'options' => $options['options'],
+            'variants' => $options['variants'],
+        ]);
     }
 
     // ── What the shop knows ─────────────────────────────────────────────────
@@ -771,7 +849,7 @@ class TackOptionGrid
      */
     private function problem($id, $code, $blocks = 'cart', array $more = [])
     {
-        return ['id' => (string) $id, 'code' => $code, 'message' => $this->reason(null), 'blocks' => $blocks] + $more;
+        return ['id' => $id === null ? null : (string) $id, 'code' => $code, 'message' => $this->reason(null), 'blocks' => $blocks] + $more;
     }
 
     /**
