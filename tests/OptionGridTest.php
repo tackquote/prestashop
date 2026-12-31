@@ -217,6 +217,17 @@ class GridTackQuotes extends TackQuotes
     {
         return $this->client;
     }
+
+    /** The two panels under the notices, which need PrestaShop's HelperForm and Smarty. */
+    protected function renderForm()
+    {
+        return '[form]';
+    }
+
+    protected function renderGeneralForms($force = false)
+    {
+        return '[forms]';
+    }
 }
 
 /** One row of Product::getAttributesGroups(). */
@@ -589,6 +600,40 @@ $missing = array_diff(array_unique($keys[0]), array_keys($text));
 check('every sentence the grid asks for is here' . ($missing ? ': ' . implode(', ', $missing) : ''), !$missing);
 check('no sentence nobody asks for', !array_diff(array_keys($text), $keys[0]));
 check('plain words: no long dashes', !preg_match('/\x{2013}|\x{2014}/u', implode('', $text)));
+
+echo "The key is all that is missing\n";
+function settingsPage($m)
+{
+    $page = $m->getContent();
+    return [strpos($page, 'WARN:The size and color grid is switched on') !== false, $page];
+}
+$m = module(['lifecycle', 'option_grid_needs_key']);
+check('no grid on the product page', !mounted($m));
+list($told, $page) = settingsPage($m);
+check('the settings page says to make a new key, with both permissions', $told
+    && strpos($page, 'create a new key with the permissions &quot;Quotes: Write&quot; and &quot;Storefront: Read&quot;') !== false);
+check('it does not name Connect, which PrestaShop does not have', strpos($page, 'press Connect') === false);
+check('TackQuote was asked once for both', $m->client->count(PING) === 1);
+$m->client->answers[PING] = [200, json_encode(['ok' => true, 'capabilities' => ['option_grid']])];
+Tools::$request = ['submitTackQuotesTestConnection' => 1];
+check('Test connection asks again: a key that may use it ends the message', !settingsPage($m)[0] && mounted($m));
+foreach (['the grid works' => ['option_grid'], 'an older TackQuote, or an ended subscription' => ['lifecycle']] as $label => $capabilities) {
+    check('nothing is said: ' . $label, !settingsPage(module($capabilities))[0]);
+}
+$m = module(['option_grid_needs_key']);
+$m->client->answers = [];
+check('nothing is said: TackQuote is away', !settingsPage($m)[0]);
+$m = module(['option_grid_needs_key']);
+settingsPage($m);
+$m->client->answers = [];
+Configuration::updateValue(TackOptionGrid::CONFIG_SUPPORTED_UNTIL, '1');
+check('nothing is said: TackQuote went away since', !settingsPage($m)[0] && !mounted($m));
+$m = module(['option_grid_needs_key']);
+Configuration::updateValue(TackOptionGrid::CONFIG_ENABLED, 0);
+check('nothing is said while the grid is off', !settingsPage($m)[0] && $m->client->count(PING) === 0);
+$m = module(['option_grid_needs_key']);
+Configuration::updateValue(TackQuotes::CONFIG_API_KEY, '');
+check('nothing is said without a key', !settingsPage($m)[0] && $m->client->count(PING) === 0);
 
 echo "Install, settings, upgrade\n";
 require_once __DIR__ . '/../upgrade/upgrade-1.7.0.php';

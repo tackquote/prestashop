@@ -37,6 +37,14 @@ class TackOptionGrid
     const CONFIG_SUPPORTED_UNTIL = 'TACKQUOTES_GRID_SUPPORTED_UNTIL';
 
     const CAPABILITY = 'option_grid';
+
+    /** Listed instead of CAPABILITY when only the API key is in the way: it lacks `storefront:read`. */
+    const CAPABILITY_NEEDS_KEY = 'option_grid_needs_key';
+
+    /** What CONFIG_SUPPORTED holds: no grid, the grid, or a grid this key may not use. */
+    const SUPPORT_NO = 0;
+    const SUPPORT_YES = 1;
+    const SUPPORT_NEEDS_KEY = 2;
     const PATH = '/storefront-pricing/option-grid';
     const TIMEOUT = 5;
 
@@ -92,20 +100,42 @@ class TackOptionGrid
      */
     public function isSupported()
     {
+        return $this->support() === self::SUPPORT_YES;
+    }
+
+    /**
+     * Is the API key all that is missing? True only when TackQuote says so, never for no
+     * answer. For the settings page; the storefront shows no grid then.
+     *
+     * @return bool
+     */
+    public function needsKey()
+    {
+        return $this->support() === self::SUPPORT_NEEDS_KEY;
+    }
+
+    /** @return int one of the SUPPORT_ values */
+    private function support()
+    {
+        $kept = (int) Configuration::get(self::CONFIG_SUPPORTED);
         if ((int) Configuration::get(self::CONFIG_SUPPORTED_UNTIL) > time()) {
-            return (bool) (int) Configuration::get(self::CONFIG_SUPPORTED);
+            return $kept;
         }
         $capabilities = $this->client->capabilities();
-        $supported = is_array($capabilities)
-            ? in_array(self::CAPABILITY, $capabilities, true)
-            : (bool) (int) Configuration::get(self::CONFIG_SUPPORTED);
-        Configuration::updateValue(self::CONFIG_SUPPORTED, $supported ? 1 : 0);
+        if (!is_array($capabilities)) {
+            $support = $kept === self::SUPPORT_YES ? self::SUPPORT_YES : self::SUPPORT_NO;
+        } elseif (in_array(self::CAPABILITY, $capabilities, true)) {
+            $support = self::SUPPORT_YES;
+        } else {
+            $support = in_array(self::CAPABILITY_NEEDS_KEY, $capabilities, true) ? self::SUPPORT_NEEDS_KEY : self::SUPPORT_NO;
+        }
+        Configuration::updateValue(self::CONFIG_SUPPORTED, $support);
         Configuration::updateValue(
             self::CONFIG_SUPPORTED_UNTIL,
-            (string) (time() + (is_array($capabilities) && $supported ? self::TTL_SUPPORTED : self::TTL_UNSUPPORTED))
+            (string) (time() + (is_array($capabilities) && $support === self::SUPPORT_YES ? self::TTL_SUPPORTED : self::TTL_UNSUPPORTED))
         );
 
-        return $supported;
+        return $support;
     }
 
     /** Ask again on the next page: the key or the address changed. */

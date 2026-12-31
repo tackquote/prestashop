@@ -88,6 +88,11 @@ settings, and an update never switches it on.
 - **Needs:** the "Request a Quote" button switched on, a TackQuote that offers the grid (the
   module asks its `ping` for `option_grid`, once an hour) and an API key with the
   `storefront:read` scope. When one is missing the product page stays exactly as it is.
+- **"Your API key does not have permission for it"** on the module's settings page: the key was
+  made without `storefront:read`. Create a new key in TackQuote under Settings > Developer > API
+  Keys with both permissions, *Quotes: Write* (`quotes:write`) and *Storefront: Read*
+  (`storefront:read`), paste it into the module's settings and save. The message goes away and
+  the grid shows. Until then everything else keeps working with the old key.
 - **Prices are your store's own.** The cart charges PrestaShop's prices, so the grid shows
   those, with or without tax as the shopper's group sees them. No price is asked of, or taken
   from, TackQuote. A price made for one single cart is not included, because the grid is priced

@@ -380,7 +380,28 @@ class TackQuotes extends Module implements WidgetInterface
             $output .= $this->processTestConnection();
         }
 
-        return $output . $this->renderForm() . $this->renderGeneralForms(Tools::isSubmit('submitTackQuotesRefreshForms'));
+        return $output . $this->optionGridKeyNotice() . $this->renderForm() . $this->renderGeneralForms(Tools::isSubmit('submitTackQuotesRefreshForms'));
+    }
+
+    /**
+     * The grid is switched on, and TackQuote says that only this API key keeps it hidden: a
+     * key made before the grid has no `storefront:read`. Nothing is said for any other reason.
+     *
+     * @return string HTML notice, or ''
+     */
+    protected function optionGridKeyNotice()
+    {
+        if (!TackOptionGrid::isEnabled()
+            || (string) Configuration::get(self::CONFIG_API_KEY) === ''
+            || !(new TackOptionGrid($this->context, $this->connectionClient()))->needsKey()) {
+            return '';
+        }
+
+        return $this->displayWarning($this->htmlText($this->trans(
+            'The size and color grid is switched on, but shoppers do not see it because your API key does not have permission for it. In TackQuote, open Settings > Developer > API Keys, create a new key with the permissions "Quotes: Write" and "Storefront: Read", paste it into "TackQuote API key" below and save. Everything else keeps working.',
+            [],
+            'Modules.Tackquotes.Admin'
+        )));
     }
 
     /**
