@@ -174,7 +174,7 @@ storefront button both work against a current Tack API.
   companyName?, lineItems: [{ sku, name, quantity, unitPrice, externalProductId }] }`
 
   Response: `{ id, quoteNumber, portalUrl, company, awaitingApproval }`
-- `POST /storefront-pricing/option-grid` (unreleased) → how the combinations lie in the grid and
+- `POST /storefront-pricing/option-grid` (1.7.0) → how the combinations lie in the grid and
   the seller's quantity rules for them. No buyer, no price and no typed quantity is sent.
 - `GET /integrations/prestashop/general-forms` (since 1.5.0) → `{ forms: [{ id, name, slug,
   embedUrl }] }`. Asked only from the Configure page ("TackQuote forms on your pages"), at most
@@ -420,11 +420,11 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 ## Changelog
 
-### Unreleased: the size and color grid
+### 1.7.0 (2027-01-01): the size and color grid
 
 - New: a size and color grid on products with combinations, off by default (see *Size and color
   grid*). It adds one hook (`displayFooterProduct`) and two settings, registered on update by
-  `upgrade/upgrade-1.7.0.php`, so the release that ships it must be 1.7.0 or later.
+  `upgrade/upgrade-1.7.0.php`.
 
 - Fixed: on phones the "Request a Quote" button ran off the right edge in themes that keep the
   add-to-cart row on one line. It now has its own line, and an outline so it always reads as a
