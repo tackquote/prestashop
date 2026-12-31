@@ -190,15 +190,20 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
             return [];
         }
 
-        return [
-            [
-                'sku' => $product->reference,
-                'name' => $product->name,
-                'quantity' => $quantity,
-                'unitPrice' => (float) Product::getPriceStatic($productId, false),
-                'externalProductId' => (string) $productId,
-            ],
+        // getPriceStatic() answers in the shopper's currency, the one the quote names.
+        $line = [
+            'sku' => $product->reference,
+            'name' => $product->name,
+            'quantity' => $quantity,
+            'unitPrice' => (float) Product::getPriceStatic($productId, false),
         ];
+        // TackQuote saves the price of a line that carries the product id as the price of the
+        // synced product, which is in the shop's default currency.
+        if ((int) $this->context->currency->id === (int) Configuration::get('PS_CURRENCY_DEFAULT')) {
+            $line['externalProductId'] = (string) $productId;
+        }
+
+        return [$line];
     }
 
     /**

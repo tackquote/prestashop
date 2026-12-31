@@ -48,6 +48,8 @@ class Product
     public static $rows = [];
     public static $priceCalls = [];
     public static $taxExcluded = 0;
+    /** The context currency's rate: priceCalculation() converts to it (8.2.9 lines 3854, 3899). */
+    public static $rate = 1.0;
     public $id;
     public $name = 'Work shirt';
     public $reference = 'SHIRT';
@@ -96,7 +98,7 @@ class Product
     {
         self::$priceCalls[] = ['ipa' => $ipa, 'quantity' => $quantity, 'cart' => $idCart];
 
-        return ($quantity >= 10 ? 9.0 : 10.0) * ($tax ? 1.2 : 1);
+        return ($quantity >= 10 ? 9.0 : 10.0) * ($tax ? 1.2 : 1) * self::$rate;
     }
 }
 
@@ -241,13 +243,14 @@ function module(array $capabilities = ['option_grid'])
     Product::$priceCalls = [];
     Product::$fields = [];
     Product::$taxExcluded = 0;
+    Product::$rate = 1.0;
     Product::$rows = [
         row(11, 1, 'Size', 1, 'S'), row(12, 1, 'Size', 2, 'M'), row(13, 1, 'Size', 1, 'S'),
         row(11, 2, 'Color', 3, 'Navy', ['is_color_group' => 1, 'attribute_color' => '#000080']),
         row(12, 2, 'Color', 3, 'Navy', ['is_color_group' => 1, 'attribute_color' => '#000080']),
         row(13, 2, 'Color', 4, 'Sand', ['is_color_group' => 1, 'attribute_color' => 'url(x)']),
     ];
-    foreach (['PS_TAX' => 1, 'PS_STOCK_MANAGEMENT' => 1, 'PS_DISPLAY_QTIES' => 1, 'PS_DISP_UNAVAILABLE_ATTR' => 1, 'PS_ROUND_TYPE' => 1] as $key => $value) {
+    foreach (['PS_TAX' => 1, 'PS_STOCK_MANAGEMENT' => 1, 'PS_DISPLAY_QTIES' => 1, 'PS_DISP_UNAVAILABLE_ATTR' => 1, 'PS_ROUND_TYPE' => 1, 'PS_CURRENCY_DEFAULT' => 1] as $key => $value) {
         Configuration::updateValue($key, $value);
     }
     Configuration::updateValue(TackQuotes::CONFIG_API_KEY, 'sk_test');
@@ -461,6 +464,34 @@ check('no product id: TackQuote would overwrite the synced product', !isset($got
 check('another product\'s combination is refused', $m->optionGridQuoteLines(7, lines([11 => 1, 99 => 1])) === []);
 Configuration::updateValue(TackOptionGrid::CONFIG_ENABLED, 0);
 check('grid off: refused', $m->optionGridQuoteLines(7, lines([11 => 1])) === []);
+
+echo "A second currency\n";
+class ModuleFrontController
+{
+    public $module;
+    public $context;
+}
+require_once __DIR__ . '/../controllers/front/quoterequest.php';
+class SingleProductRequest extends TackQuotesQuoteRequestModuleFrontController
+{
+    public function line($m)
+    {
+        $this->module = $m;
+        $this->context = $m->context;
+        $this->context->language = (object) ['id' => 1];
+
+        return $this->buildLineItems(7, 1)[0];
+    }
+}
+$m = module();
+$got = (new SingleProductRequest())->line($m);
+check('the shop\'s own currency: the product id goes with the price', $got['unitPrice'] === 10.0 && $got['externalProductId'] === '7');
+$m = module();
+$m->context->currency = (object) ['id' => 2, 'iso_code' => 'EUR'];
+Product::$rate = 0.5;
+$got = (new SingleProductRequest())->line($m);
+check('another currency: its price, and the synced product keeps its own', $got['unitPrice'] === 5.0 && $got['sku'] === 'SHIRT' && !isset($got['externalProductId']));
+check('the grid sends the same currency', $m->optionGridQuoteLines(7, lines([11 => 1]))[0]['unitPrice'] === 5.0);
 
 echo "Posted lines\n";
 check('junk is dropped, repeats add up', TackOptionGrid::parseLines('[{"id":"11","quantity":2},{"id":"11","quantity":3},{"id":"x","quantity":1},{"id":"12","quantity":-4},7]') === [11 => 5]);

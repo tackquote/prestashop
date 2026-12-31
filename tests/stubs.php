@@ -238,6 +238,12 @@ class Group
 
 class Validate
 {
+    /** classes/Validate.php: digits only, up to 4294967295. */
+    public static function isUnsignedId($id)
+    {
+        return preg_match('#^[0-9]+$#', (string) $id) && $id <= 4294967295;
+    }
+
     public static function isAbsoluteUrl($url)
     {
         return (bool) preg_match('/^https?:\/\/./', (string) $url);
