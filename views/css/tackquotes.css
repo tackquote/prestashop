@@ -17,12 +17,27 @@
  * @copyright Since 2026 TackQuote
  * @license   https://www.gnu.org/licenses/old-licenses/gpl-2.0.html GPL-2.0-or-later
  */
+/* Themes keep the add-to-cart row on one line, which pushed this button off a phone screen.
+   Give it its own line under the row. */
+.product-quantity:has(> .tackquotes-widget) {
+  flex-wrap: wrap;
+}
+
+.product-quantity > .tackquotes-widget {
+  flex: 1 0 100%;
+}
+
 .tackquotes-widget {
   margin: 10px 0;
 }
 
 .tackquotes-open-btn {
   cursor: pointer;
+}
+
+/* Themes that paint secondary buttons in the page's own color made this look like plain text. */
+.tackquotes-widget .tackquotes-open-btn {
+  border: 1px solid currentColor;
 }
 
 .tackquotes-modal {
@@ -154,4 +169,9 @@
   padding: 16px;
   border: 2px dashed #c0392b;
   border-radius: 6px;
+}
+
+/* Some themes align every label to the right, away from its own field. */
+.tackquotes-modal label {
+  text-align: start;
 }

@@ -426,6 +426,10 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   grid*). It adds one hook (`displayFooterProduct`) and two settings, registered on update by
   `upgrade/upgrade-1.7.0.php`, so the release that ships it must be 1.7.0 or later.
 
+- Fixed: on phones the "Request a Quote" button ran off the right edge in themes that keep the
+  add-to-cart row on one line. It now has its own line, and an outline so it always reads as a
+  button. The labels on the quote form line up with their fields.
+
 ### 1.6.0 (2026-12-24): your buyer questions on the quote form
 
 - **Your questions on the form.** The quote form now asks the questions you set up in
