@@ -888,7 +888,7 @@ class TackOptionGrid
     }
 
     /**
-     * Why a box was not added, in one sentence without its full stop.
+     * Why a box was not added, in one sentence.
      *
      * @param array|null $problem
      *
@@ -907,7 +907,7 @@ class TackOptionGrid
         $code = $problem === null ? '' : $problem['code'];
         $sentence = $text['tackquote.widget.' . (isset($keys[$code]) ? $keys[$code] : 'grid_problem_store_refused')];
 
-        return rtrim(strtr($sentence, ['{limit}' => isset($problem['limit']) ? (string) $problem['limit'] : '']), '.');
+        return strtr($sentence, ['{limit}' => isset($problem['limit']) ? (string) $problem['limit'] : '']);
     }
 
     /**

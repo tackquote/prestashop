@@ -538,6 +538,9 @@ $m->context->cart->answers = [12 => -1, 13 => false];
 $data = $m->answerOptionGrid('add', 7, lines([11 => 2, 12 => 3, 13 => 1]), 'front-token')[1]['data'];
 check('only what the cart took is called added', $data['added'] === ['11'] && $data['refused'] === ['12', '13'] && $m->context->cart->units === [11 => 2]);
 check('each refusal has a plain reason', count((array) $data['reasons']) === 2 && strpos(implode('', (array) $data['reasons']), '-1') === false);
+check('a reason is a whole sentence', array_filter((array) $data['reasons'], function ($said) {
+    return substr($said, -1) !== '.';
+}) === []);
 check('a new cart is remembered', $m->context->cookie->id_cart === 5);
 check('cart rules run once for the whole press', CartRule::$runs === 2);
 $m = module();
@@ -592,7 +595,7 @@ echo "The shared grid file\n";
 $shared = file_get_contents(__DIR__ . '/../views/js/shared/option-grid.js');
 // The same bytes as TackQuote's packages/widget/src/platforms/bigcommerce-option-grid.js.
 // Never edit the copy: copy the file again and put its new hash here.
-check('byte for byte the shared grid', hash('sha256', $shared) === '7904ca23c44857b369f5db27db89a6f9ad14316abcd3a3d3ba3f3be1c20d408e');
+check('byte for byte the shared grid', hash('sha256', $shared) === 'b906f5559a8ceb050ce460f8ca726e4c2aabea3f634e7d557a517ca6c60fffb2');
 $m = module();
 $text = $m->optionGrid()->text();
 preg_match_all('/tackquote\.widget\.[a-z_]+/', $shared, $keys);
