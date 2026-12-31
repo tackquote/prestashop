@@ -98,9 +98,9 @@ settings, and an update never switches it on.
 - **"Show your prices in the grid to visitors"** is on by default. Switch it off and visitors
   who are not signed in see no price in the grid. A group that may not see prices never does.
 - **Calls to TackQuote:** what shoppers type is checked in your store. TackQuote is only asked how a
-  product's options lie in the grid and for its quantity rules, once in 12 hours for a product and
-  language, and for 200 products a day at most, so visitors cannot use up your monthly API calls. A rule
-  you change in TackQuote can take 12 hours to show.
+  product's options lie in the grid and for its quantity rules. The answer is kept 30 minutes, so a
+  rule you change in TackQuote shows within 30 minutes. Your store asks at most 60 times in five
+  minutes; a product past that shows its usual form until the next visit.
 - **Limits:** PrestaShop's stock, back order and minimum quantity rules, plus the smallest
   quantity, step and largest you set in TackQuote. The cart checks them again when adding.
 - **No grid** for a product with customization fields, a pack, a product with more than 500

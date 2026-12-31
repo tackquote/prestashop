@@ -48,17 +48,18 @@ class TackOptionGrid
     const MAX_QUANTITY = 100000;
 
     /**
-     * Every call counts toward the seller's monthly TackQuote allowance, so TackQuote is asked
-     * about the PRODUCT, never about what a shopper types. A product changed here is asked
+     * Any visitor can open the grid, so TackQuote is asked about the PRODUCT, never about what
+     * a shopper types. A product changed here is asked
      * about again at once; a rule changed in TackQuote shows within TTL_LAYOUT.
      */
     const TTL_SUPPORTED = 3600;
-    const TTL_LAYOUT = 43200;
+    const TTL_LAYOUT = 1800;
     /** Seconds until asking again: after "no grid route here", and after no answer. */
     const TTL_UNSUPPORTED = 1800;
     const TTL_FAILED = 300;
-    /** Layouts the whole store may ask for in a day, whoever causes it. */
-    const ASKS_A_DAY = 200;
+    /** Layouts the whole store may ask for, whoever causes it, in so many seconds. */
+    const ASKS = 60;
+    const ASKS_SECONDS = 300;
 
     /** @var Context */
     private $context;
@@ -84,7 +85,8 @@ class TackOptionGrid
 
     /**
      * Does this TackQuote have the grid route? Its ping says so. Asked once an hour,
-     * and every half hour while it is not there.
+     * and every half hour while it is not there. No answer at all changes nothing: a grid
+     * that was there stays.
      *
      * @return bool
      */
@@ -94,11 +96,13 @@ class TackOptionGrid
             return (bool) (int) Configuration::get(self::CONFIG_SUPPORTED);
         }
         $capabilities = $this->client->capabilities();
-        $supported = is_array($capabilities) && in_array(self::CAPABILITY, $capabilities, true);
+        $supported = is_array($capabilities)
+            ? in_array(self::CAPABILITY, $capabilities, true)
+            : (bool) (int) Configuration::get(self::CONFIG_SUPPORTED);
         Configuration::updateValue(self::CONFIG_SUPPORTED, $supported ? 1 : 0);
         Configuration::updateValue(
             self::CONFIG_SUPPORTED_UNTIL,
-            (string) (time() + ($supported ? self::TTL_SUPPORTED : self::TTL_UNSUPPORTED))
+            (string) (time() + (is_array($capabilities) && $supported ? self::TTL_SUPPORTED : self::TTL_UNSUPPORTED))
         );
 
         return $supported;
@@ -403,7 +407,7 @@ class TackOptionGrid
      * The laid out grid with the seller's quantity rules, kept in PrestaShop's own cache
      * directory: one file for each product, language and shop, cleared with the shop's
      * cache. It holds no price, stock or person. An old one stays in use while TackQuote
-     * is away or was asked often enough today.
+     * is away or was asked often enough just now.
      *
      * @param int $idProduct
      * @param array $options
@@ -440,7 +444,7 @@ class TackOptionGrid
 
     /**
      * Count one more question to TackQuote, or refuse it: a robot walking through every
-     * product must not use up the seller's allowance. Locked, so that many requests at once
+     * product must not flood it. Locked, so that many requests at once
      * are still counted one by one. Nowhere to count means not asking.
      *
      * @param string $file
@@ -455,13 +459,14 @@ class TackOptionGrid
         }
         flock($handle, LOCK_EX);
         $kept = json_decode((string) stream_get_contents($handle), true);
-        $day = gmdate('Y-m-d');
-        $asked = is_array($kept) && isset($kept['day'], $kept['asked']) && $kept['day'] === $day ? (int) $kept['asked'] : 0;
-        $may = $asked < self::ASKS_A_DAY;
+        if (!is_array($kept) || !isset($kept['until'], $kept['asked']) || (int) $kept['until'] <= time()) {
+            $kept = ['until' => time() + self::ASKS_SECONDS, 'asked' => 0];
+        }
+        $may = (int) $kept['asked'] < self::ASKS;
         if ($may) {
             ftruncate($handle, 0);
             rewind($handle);
-            fwrite($handle, (string) json_encode(['day' => $day, 'asked' => $asked + 1]));
+            fwrite($handle, (string) json_encode(['until' => $kept['until'], 'asked' => $kept['asked'] + 1]));
         }
         fclose($handle);
 

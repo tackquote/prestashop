@@ -443,7 +443,7 @@ $many = array_fill(1, 101, 1);
 $data = $m->answerOptionGrid('check', 7, lines($many), '')[1]['data'];
 check('more than 100 boxes are told so, not cut off', $data['problems'][0]['code'] === 'TOO_MANY_LINES' && $m->client->count(GRID) === 0);
 
-echo "The seller's TackQuote allowance\n";
+echo "What TackQuote is asked\n";
 /** Give combination 11, or the whole grid, the seller's rules. */
 function rules($m, array $cell, array $grid = [])
 {
@@ -492,19 +492,30 @@ for ($i = 0; $i < 5; ++$i) {
 }
 check('no answer: not asked again on the next page', $m->client->count(GRID) === 1);
 $m = module();
-for ($i = 0; $i < 230; ++$i) {
+for ($i = 0; $i < 90; ++$i) {
     Product::$rows[0]['attribute_name'] = Product::$rows[2]['attribute_name'] = 'S' . $i;
     $m->answerOptionGrid('grid', 7, false, '');
 }
-check('a robot walking through products stops at 200 a day', $m->client->count(GRID) === 200);
+check('a robot walking through products stops at 60 calls in five minutes', $m->client->count(GRID) === 60);
 $m = module();
 $m->answerOptionGrid('grid', 7, false, '');
 expire();
-file_put_contents(glob(_PS_CACHE_DIR_ . 'tackquotes/asked-*')[0], json_encode(['day' => gmdate('Y-m-d'), 'asked' => 200]));
+file_put_contents(glob(_PS_CACHE_DIR_ . 'tackquotes/asked-*')[0], json_encode(['until' => time() + 60, 'asked' => 60]));
 check('and shoppers keep the layouts there are', $m->answerOptionGrid('grid', 7, false, '')[1]['data']['status'] === 'ok' && $m->client->count(GRID) === 1);
-file_put_contents(glob(_PS_CACHE_DIR_ . 'tackquotes/asked-*')[0], json_encode(['day' => '2020-01-01', 'asked' => 200]));
+file_put_contents(glob(_PS_CACHE_DIR_ . 'tackquotes/asked-*')[0], json_encode(['until' => time(), 'asked' => 60]));
 $m->answerOptionGrid('grid', 7, false, '');
-check('until the next day', $m->client->count(GRID) === 2);
+check('until the five minutes are over', $m->client->count(GRID) === 2);
+$kept = json_decode(file_get_contents(glob(_PS_CACHE_DIR_ . 'tackquotes/grid-*')[0]), true);
+check('a layout is kept 30 minutes', abs($kept['until'] - time() - 1800) < 5);
+expire();
+Configuration::updateValue(TackOptionGrid::CONFIG_SUPPORTED_UNTIL, '1');
+$m->client->answers = [];
+$asked = [$m->client->count(PING), $m->client->count(GRID)];
+for ($i = 0; $i < 3; ++$i) {
+    $got = $m->answerOptionGrid('grid', 7, false, '')[1];
+}
+check('TackQuote away: the old layout stays in use, and is asked for once', isset($got['data']['status']) && $got['data']['status'] === 'ok'
+    && [$m->client->count(PING), $m->client->count(GRID)] === [$asked[0] + 1, $asked[1] + 1]);
 
 echo "Adding to the cart\n";
 $m = module();
