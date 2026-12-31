@@ -72,6 +72,21 @@ class Configuration
 
         return true;
     }
+
+    /** @var bool the visitor's group may see prices (Group::show_prices) */
+    public static $groupShowsPrices = true;
+
+    /** classes/Configuration.php:710 (8.2.9) */
+    public static function showPrices()
+    {
+        return self::$groupShowsPrices;
+    }
+
+    /** classes/Configuration.php:697 (8.2.9), without the geolocation half */
+    public static function isCatalogMode()
+    {
+        return self::get('PS_CATALOG_MODE') || !self::showPrices();
+    }
 }
 
 class Tools
@@ -143,6 +158,22 @@ class Tools
         throw new StubRedirect($url);
     }
 
+    public static function getToken($page = true)
+    {
+        return 'front-token';
+    }
+
+    public static function ps_round($value, $precision = 0)
+    {
+        return round($value, $precision);
+    }
+
+    /** Gone in PrestaShop 9 (classes/Tools.php, 9.0.0). */
+    public static function displayPrice($price, $currency = null)
+    {
+        return '$' . number_format($price, 2);
+    }
+
     public static function strtoupper($str)
     {
         return strtoupper((string) $str);
@@ -194,6 +225,11 @@ class Group
         ['id_group' => 4, 'name' => 'Wholesale'],
     ];
 
+    public static function getCurrent()
+    {
+        return (object) ['id' => 1];
+    }
+
     public static function getGroups($idLang, $idShop = false)
     {
         return self::$all;
@@ -202,9 +238,20 @@ class Group
 
 class Validate
 {
+    /** classes/Validate.php: digits only, up to 4294967295. */
+    public static function isUnsignedId($id)
+    {
+        return preg_match('#^[0-9]+$#', (string) $id) && $id <= 4294967295;
+    }
+
     public static function isAbsoluteUrl($url)
     {
         return (bool) preg_match('/^https?:\/\/./', (string) $url);
+    }
+
+    public static function isLoadedObject($object)
+    {
+        return is_object($object) && !empty($object->id);
     }
 }
 
@@ -256,13 +303,30 @@ class StubContext
     public $language;
     public $shop;
     public $smarty;
+    public $currency;
+    public $country;
+    public $cart;
+    public $cookie;
+
+    /** Its own translator: hands every sentence back. */
+    public function getTranslator()
+    {
+        return $this;
+    }
+
+    public function trans($id, array $parameters = [], $domain = null)
+    {
+        return $id;
+    }
 
     public function __construct()
     {
         $this->customer = new Customer();
         $this->link = new StubLink();
         $this->language = (object) ['id' => 1];
-        $this->shop = (object) ['id' => 1];
+        $this->shop = (object) ['id' => 1, 'theme_name' => 'classic'];
+        $this->currency = (object) ['id' => 1, 'iso_code' => 'USD'];
+        $this->country = (object) ['id' => 21];
         $this->smarty = new StubSmarty();
     }
 }
@@ -358,6 +422,11 @@ abstract class Module
         $this->fetched[] = $template;
 
         return '<!--tackquotes-widget-->';
+    }
+
+    public function getPathUri()
+    {
+        return '/modules/tackquotes/';
     }
 
     public function trans($id, array $parameters = [], $domain = null, $locale = null)
