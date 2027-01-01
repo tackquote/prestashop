@@ -9,6 +9,8 @@
  *   J4 option-grid.js: leave out `themeButton` (the shared grid stops, no grid at all).
  *   J5 palette(): keep green, red and amber whatever the page's color is.
  *   J6 dress(): do not pass --tq-good, --tq-bad and --tq-warn on.
+ *   J7 border(): answer null always (no lines around the boxes on a mid-gray page).
+ *   J8 dress(): write over a theme's own --tq-input-border.
  *
  * Run: node tests/option-grid-browser.test.js   (exit 0 = all passed)
  */
@@ -115,6 +117,43 @@ test('green, red and amber are used only where they can be read', () => {
   });
 });
 
+test("the boxes' lines can be seen on a mid-gray page and are today's anywhere else", () => {
+  Object.assign(document, { querySelector: () => null, getElementById: () => null });
+  // WCAG 2 contrast, worked out here on its own.
+  const light = (c) => {
+    const [r, g, b] = c.map((n) => (n / 255 <= 0.04045 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  const ratio = (a, b) => Math.max(light(a), light(b)) / Math.min(light(a), light(b));
+  const rgb = (c) => `rgb(${c.join(', ')})`;
+  // What the page's script puts on the grid for the boxes; `own` is a theme's.
+  const line = (page, text, own = '') => {
+    const set = {};
+    window.getComputedStyle = () => ({ backgroundColor: rgb(page), color: rgb(text), getPropertyValue: () => own });
+    grid.dress({ parentElement: null, style: { setProperty: (name, value) => (set[name] = value) } });
+    assert.ok(set['--tq-bg'], 'the page was read');
+    return set['--tq-input-border'];
+  };
+  // The shared grid's own line on that page: gray at 40%.
+  const sheet = fs.readFileSync(js('shared/option-grid.js'), 'utf8');
+  assert.ok(sheet.includes("'var(--tq-input-border,rgba(127,127,127,.4))'"), 'the line this test is about');
+  const today = (page) => ratio(page.map((n) => Math.round(127 * 0.4 + n * 0.6)), page);
+  const check = (page, text) => {
+    const now = line(page, text);
+    if (today(page) >= 1.3) assert.equal(now, undefined, `${page} keeps today's line`);
+    else assert.ok(now && ratio(now.match(/\d+/g).map(Number), page) >= 3, `${now} on ${page}`);
+  };
+  for (let gray = 0; gray <= 255; gray++) for (const text of [0, 51, 255]) check([gray, gray, gray], [text, text, text]);
+  for (let n = 0; n < 216; n++) check([n % 6, Math.floor(n / 6) % 6, Math.floor(n / 36)].map((c) => c * 51), [34, 34, 34]);
+
+  // White, light and dark pages are not touched; mid-gray ones are.
+  for (const gray of [0, 17, 34, 51, 68, 204, 221, 238, 245, 255])
+    assert.equal(line([gray, gray, gray], [0, 0, 0]), undefined, `gray ${gray}`);
+  for (const gray of [96, 112, 128, 136, 153, 170]) assert.ok(line([gray, gray, gray], [0, 0, 0]), `gray ${gray}`);
+  // A theme's own line stays.
+  assert.equal(line([128, 128, 128], [0, 0, 0], ' #123456'), undefined);
+});
+
 test('the quote form lists the grid\'s lines and sends them once', async () => {
   const el = {};
   for (const id of ['open-btn', 'modal', 'close', 'submit', 'error', 'success', 'email', 'quantity', 'note', 'lines'])
@@ -187,7 +226,7 @@ test('the page gives the shared grid everything it calls', async () => {
   const window = {
     TackQuotesForm: { add() {}, open() {} },
     TackQuoteOptionGrid: { moneyLike: () => String, mount: (_, ctx) => (given = ctx) },
-    getComputedStyle: () => ({ backgroundColor: 'rgb(136, 136, 136)', color: 'rgb(0, 0, 0)' }),
+    getComputedStyle: () => ({ backgroundColor: 'rgb(136, 136, 136)', color: 'rgb(0, 0, 0)', getPropertyValue: () => '' }),
   };
   const document = {
     readyState: 'complete',
