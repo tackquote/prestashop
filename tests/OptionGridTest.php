@@ -595,7 +595,7 @@ echo "The shared grid file\n";
 $shared = file_get_contents(__DIR__ . '/../views/js/shared/option-grid.js');
 // The same bytes as TackQuote's packages/widget/src/platforms/bigcommerce-option-grid.js.
 // Never edit the copy: copy the file again and put its new hash here.
-check('byte for byte the shared grid', hash('sha256', $shared) === 'b906f5559a8ceb050ce460f8ca726e4c2aabea3f634e7d557a517ca6c60fffb2');
+check('byte for byte the shared grid', hash('sha256', $shared) === '03f4533cb3c5164b980af56cbf0afeb9d7ac3c726c27cf4282ff62b6c77dcb2e');
 $m = module();
 $text = $m->optionGrid()->text();
 preg_match_all('/tackquote\.widget\.[a-z_]+/', $shared, $keys);
