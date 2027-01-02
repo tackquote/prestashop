@@ -87,7 +87,7 @@ class TackQuotes extends Module implements WidgetInterface
     {
         $this->name = 'tackquotes';
         $this->tab = 'front_office_features';
-        $this->version = '1.7.0';
+        $this->version = '1.7.1';
         $this->author = 'TackQuote';
         // 1, not 0: PrestaShop skips constructing the module when rendering the Modules
         // page if this is 0, so `$this->warning` set in this constructor would never be
@@ -1258,20 +1258,71 @@ class TackQuotes extends Module implements WidgetInterface
             return;
         }
 
-        $this->context->controller->registerStylesheet(
-            'tackquotes-style',
-            'modules/' . $this->name . '/views/css/tackquotes.css'
-        );
-        $this->context->controller->registerJavascript(
-            'tackquotes-script',
-            'modules/' . $this->name . '/views/js/tackquotes.js'
-        );
+        $this->registerAsset('tackquotes-style', 'css/tackquotes.css');
+        $this->registerAsset('tackquotes-script', 'js/tackquotes.js');
         if ($this->isOptionGridReady()) {
-            $this->context->controller->registerJavascript(
-                'tackquotes-option-grid',
-                'modules/' . $this->name . '/views/js/option-grid.js'
-            );
+            $this->registerAsset('tackquotes-option-grid', 'js/option-grid.js');
         }
+    }
+
+    /**
+     * One of this module's own files, with the module's version in its address: a returning
+     * shopper's browser would otherwise keep the file of the version before.
+     *
+     * - PrestaShop 8.0 and later: the `version` option (FrontController::registerJavascript()
+     *   and registerStylesheet(); 1.7 ignores it).
+     * - 1.7 looks for the file under the whole address, `?v=` included, and finds none. A
+     *   `remote` file is printed as given. That skips a theme's own copy of the file, so a shop
+     *   with one, or a right-to-left page, keeps the plain address.
+     * - Combined files ("Smart cache"): no version. The joined file has its own name, renewed by
+     *   upgrade/upgrade-1.7.1.php, and PrestaShop 8.0.0 would look for a file called
+     *   "...js?1.7.1" and put its path in the joined file instead of the script.
+     *
+     * @param string $id
+     * @param string $file below views/
+     */
+    protected function registerAsset($id, $file)
+    {
+        $isCss = substr($file, -4) === '.css';
+        $path = 'modules/' . $this->name . '/views/' . $file;
+        $params = [];
+        if (!Configuration::get($isCss ? 'PS_CSS_THEME_CACHE' : 'PS_JS_THEME_CACHE')) {
+            if (version_compare($this->coreVersion(), '8.0.0', '>=')) {
+                $params = ['version' => $this->version];
+            } elseif (!$this->isThemeFile($path) && !($isCss && !empty($this->context->language->is_rtl))) {
+                $path = $this->getPathUri() . 'views/' . $file . '?v=' . $this->version;
+                $params = ['server' => 'remote'];
+            }
+        }
+        if ($isCss) {
+            $this->context->controller->registerStylesheet($id, $path, $params);
+        } else {
+            $this->context->controller->registerJavascript($id, $path, $params);
+        }
+    }
+
+    /**
+     * Does the theme, or the one it is based on, bring its own copy of this file?
+     *
+     * @param string $path
+     *
+     * @return bool
+     */
+    private function isThemeFile($path)
+    {
+        foreach (['_PS_THEME_DIR_', '_PS_PARENT_THEME_DIR_'] as $dir) {
+            if (defined($dir) && constant($dir) && is_file(constant($dir) . $path)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return string PrestaShop's version; a seam for the tests */
+    protected function coreVersion()
+    {
+        return _PS_VERSION_;
     }
 
     /**

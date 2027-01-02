@@ -420,6 +420,15 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 ## Changelog
 
+### 1.7.1 (2027-01-02): the grid on gray pages
+
+- Fixed: messages, order limits and quantity boxes of the size and color grid can now be read on
+  gray page backgrounds.
+- Fixed: the limits, the total and the plain messages of the grid have the page's text color. The
+  classic theme's gray for paragraphs made them faint, on white pages too.
+- Fixed: after an update shoppers get the new scripts and styles at once, not the ones their
+  browser kept, also when PrestaShop combines them (`upgrade/upgrade-1.7.1.php`).
+
 ### 1.7.0 (2027-01-01): the size and color grid
 
 - New: a size and color grid on products with combinations, off by default (see *Size and color

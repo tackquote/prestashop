@@ -127,6 +127,15 @@
   margin: 24px 0;
 }
 
+/*
+ * The classic theme paints every paragraph #7a7a7a, too faint on a gray page. The grid's own
+ * text color is one that can be read on this page; its red, green and amber messages keep theirs.
+ * By the attribute: the shared grid script replaces the element's class when it draws.
+ */
+[data-tackquotes-grid] p:not(.tq-og__bad):not(.tq-og__good):not(.tq-og__warn) {
+  color: inherit;
+}
+
 .tackquotes-error {
   color: #c0392b;
   font-size: 13px;
