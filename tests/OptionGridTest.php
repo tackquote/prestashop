@@ -22,7 +22,7 @@
  *   G12 evaluate(): let layout() ask, or drop rulesBroken().
  *   G14 registerAsset(): drop the `version` option, the `remote` address, the "Smart cache"
  *       check, or isThemeFile().
- *   G15 upgrade-1.7.1.php: leave out Media::clearCache().
+ *   G15 upgrade-1.8.0.php: leave out Media::clearCache().
  *   G16 tackquotes.css: drop the grid's paragraph color, or one of its three exceptions.
  *   G17 chosenLine(): the product's reference, no combination id for the price, a partial
  *       match, or no options in the name; quoterequest.php: fall back to the product.
@@ -723,8 +723,10 @@ foreach (['modules/tackquotes/views/js', 'modules/tackquotes/views', 'modules/ta
 }
 mounted($m = module());
 check('the shared grid file too', substr($m->context->smarty->assigned['tackquotes_grid_script'], -strlen($version) - 3) === '?v=' . $version);
-require_once __DIR__ . '/../upgrade/upgrade-1.7.1.php';
-check('the update makes PrestaShop combine its files again', upgrade_module_1_7_1($m) === true && Media::$cleared === 1);
+// PrestaShop runs the scripts of the versions in between only, so each release brings its own.
+require_once __DIR__ . '/../upgrade/upgrade-' . $version . '.php';
+$upgrade = 'upgrade_module_' . str_replace('.', '_', $version);
+check('the update makes PrestaShop combine its files again', $upgrade($m) === true && Media::$cleared === 1);
 
 echo "The grid's text in the grid's color\n";
 $css = file_get_contents(__DIR__ . '/../views/css/tackquotes.css');

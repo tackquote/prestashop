@@ -87,7 +87,7 @@ class TackQuotes extends Module implements WidgetInterface
     {
         $this->name = 'tackquotes';
         $this->tab = 'front_office_features';
-        $this->version = '1.7.1';
+        $this->version = '1.8.0';
         $this->author = 'TackQuote';
         // 1, not 0: PrestaShop skips constructing the module when rendering the Modules
         // page if this is 0, so `$this->warning` set in this constructor would never be
@@ -1275,8 +1275,8 @@ class TackQuotes extends Module implements WidgetInterface
      *   `remote` file is printed as given. That skips a theme's own copy of the file, so a shop
      *   with one, or a right-to-left page, keeps the plain address.
      * - Combined files ("Smart cache"): no version. The joined file has its own name, renewed by
-     *   upgrade/upgrade-1.7.1.php, and PrestaShop 8.0.0 would look for a file called
-     *   "...js?1.7.1" and put its path in the joined file instead of the script.
+     *   the release's upgrade/upgrade-<version>.php, and PrestaShop 8.0.0 would look for a file
+     *   called "...js?1.7.1" and put its path in the joined file instead of the script.
      *
      * @param string $id
      * @param string $file below views/

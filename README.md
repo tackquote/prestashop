@@ -420,13 +420,16 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 
 ## Changelog
 
-### Next release
+### 1.8.0 (2027-01-02): the quote button asks for the chosen options
 
 - Fixed: "Request a Quote" on a product with combinations asks for the combination the shopper
   chose, with its own SKU, its own price at that quantity and its options in the name. Before, the
   quote had the product's base SKU and base price. Without a choice the shopper is asked to make
   one.
 - Fixed: in quote-only mode the button stopped working after another option was chosen.
+- Fixed: long option names in the size and color grid wrap instead of being cut.
+- After the update shoppers get the new scripts at once, also when PrestaShop combines them
+  (`upgrade/upgrade-1.8.0.php`).
 
 ### 1.7.1 (2027-01-02): the grid on gray pages
 
