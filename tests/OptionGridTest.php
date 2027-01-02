@@ -20,6 +20,10 @@
  *   G10 add(): treat -1 from Cart::updateQty() as added (drop `=== true`).
  *   G11 canBuy(): ignore catalog mode.
  *   G12 evaluate(): let layout() ask, or drop rulesBroken().
+ *   G14 registerAsset(): drop the `version` option, the `remote` address, the "Smart cache"
+ *       check, or isThemeFile().
+ *   G15 upgrade-1.7.1.php: leave out Media::clearCache().
+ *   G16 tackquotes.css: drop the grid's paragraph color, or one of its three exceptions.
  *   G13 countAsk(): always yes. layout(): forget the old layout.
  *
  * Run: php tests/OptionGridTest.php   (exit 0 = all passed)
@@ -209,9 +213,26 @@ class GridClient extends TackApiClient
     }
 }
 
+/** classes/Media.php:643 (8.2.7) */
+class Media
+{
+    public static $cleared = 0;
+
+    public static function clearCache()
+    {
+        ++self::$cleared;
+    }
+}
+
 class GridTackQuotes extends TackQuotes
 {
     public $client;
+    public static $core = '8.2.7';
+
+    protected function coreVersion()
+    {
+        return self::$core;
+    }
 
     protected function connectionClient()
     {
@@ -590,6 +611,66 @@ echo "Posted lines\n";
 check('junk is dropped, repeats add up', TackOptionGrid::parseLines('[{"id":"11","quantity":2},{"id":"11","quantity":3},{"id":"x","quantity":1},{"id":"12","quantity":-4},7]') === [11 => 5]);
 check('not JSON', TackOptionGrid::parseLines('lines') === [] && TackOptionGrid::parseLines(['a']) === []);
 check('an oversized body', TackOptionGrid::parseLines('[' . str_repeat(' ', 70000) . ']') === []);
+
+echo "Scripts and styles of this version, not of the one before\n";
+define('_PS_THEME_DIR_', _PS_CACHE_DIR_ . 'theme/');
+define('_PS_PARENT_THEME_DIR_', '');
+/** What the product page registers: [style, form script, grid script], each [path, params]. */
+function assets($core, array $settings = [], $rtl = false)
+{
+    $m = module();
+    GridTackQuotes::$core = $core;
+    foreach ($settings as $name => $value) {
+        Configuration::updateValue($name, $value);
+    }
+    $m->context->language = (object) ['id' => 1, 'is_rtl' => $rtl];
+    $m->context->controller = new ProductController();
+    $m->hookDisplayHeader([]);
+
+    return array_values($m->context->controller->assets);
+}
+$version = module()->version;
+$files = ['css/tackquotes.css', 'js/tackquotes.js', 'js/option-grid.js'];
+$plain = array_map(function ($file) {
+    return ['modules/tackquotes/views/' . $file, []];
+}, $files);
+$option = array_map(function ($file) use ($version) {
+    return ['modules/tackquotes/views/' . $file, ['version' => $version]];
+}, $files);
+$address = array_map(function ($file) use ($version) {
+    return [module()->getPathUri() . 'views/' . $file . '?v=' . $version, ['server' => 'remote']];
+}, $files);
+foreach (['8.0.0', '8.2.7', '9.2.2'] as $core) {
+    check($core . ': every file with the version option', assets($core) === $option);
+}
+foreach (['1.7.5.0', '1.7.8.11'] as $core) {
+    check($core . ', without that option: every file by its versioned address', assets($core) === $address);
+}
+foreach (['1.7.8.11', '8.0.0', '9.2.2'] as $core) {
+    check($core . ', combined files: the plain path, which PrestaShop can read', assets($core, ['PS_JS_THEME_CACHE' => 1, 'PS_CSS_THEME_CACHE' => 1]) === $plain);
+    $got = assets($core, ['PS_JS_THEME_CACHE' => 1]);
+    check($core . ', only scripts combined: the style keeps its version', $got[0] !== $plain[0] && $got[1] === $plain[1] && $got[2] === $plain[2]);
+}
+$got = assets('1.7.8.11', [], true);
+check('1.7, right to left: PrestaShop picks the mirrored style itself', $got[0] === $plain[0] && $got[1] === $address[1]);
+mkdir(_PS_THEME_DIR_ . 'modules/tackquotes/views/js', 0777, true);
+touch(_PS_THEME_DIR_ . 'modules/tackquotes/views/js/tackquotes.js');
+$got = assets('1.7.8.11');
+check("1.7: a theme's own copy of a file is still used", $got[0] === $address[0] && $got[1] === $plain[1] && $got[2] === $address[2]);
+unlink(_PS_THEME_DIR_ . 'modules/tackquotes/views/js/tackquotes.js');
+foreach (['modules/tackquotes/views/js', 'modules/tackquotes/views', 'modules/tackquotes', 'modules', ''] as $dir) {
+    rmdir(_PS_THEME_DIR_ . $dir);
+}
+mounted($m = module());
+check('the shared grid file too', substr($m->context->smarty->assigned['tackquotes_grid_script'], -strlen($version) - 3) === '?v=' . $version);
+require_once __DIR__ . '/../upgrade/upgrade-1.7.1.php';
+check('the update makes PrestaShop combine its files again', upgrade_module_1_7_1($m) === true && Media::$cleared === 1);
+
+echo "The grid's text in the grid's color\n";
+$css = file_get_contents(__DIR__ . '/../views/css/tackquotes.css');
+preg_match('/\.tackquotes-option-grid p([^{]*)\{\s*color: inherit;/', $css, $m);
+check('a theme that colors paragraphs does not color the grid, but messages keep their color', isset($m[1])
+    && trim($m[1]) === ':not(.tq-og__bad):not(.tq-og__good):not(.tq-og__warn)');
 
 echo "The shared grid file\n";
 $shared = file_get_contents(__DIR__ . '/../views/js/shared/option-grid.js');

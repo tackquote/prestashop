@@ -350,9 +350,23 @@ class StubFrontController
 {
     public $php_self = 'index';
 
+    /** @var array[] id => [path, params] */
+    public $assets = [];
+
     public function __construct($phpSelf = 'index')
     {
         $this->php_self = $phpSelf;
+    }
+
+    /** classes/controller/FrontController.php:1070 (1.7.5.0), :1136 (8.2.7) */
+    public function registerJavascript($id, $relativePath, $params = [])
+    {
+        $this->assets[$id] = [$relativePath, $params];
+    }
+
+    public function registerStylesheet($id, $relativePath, $params = [])
+    {
+        $this->assets[$id] = [$relativePath, $params];
     }
 }
 
