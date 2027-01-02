@@ -668,9 +668,16 @@ check('the update makes PrestaShop combine its files again', upgrade_module_1_7_
 
 echo "The grid's text in the grid's color\n";
 $css = file_get_contents(__DIR__ . '/../views/css/tackquotes.css');
-preg_match('/\.tackquotes-option-grid p([^{]*)\{\s*color: inherit;/', $css, $m);
-check('a theme that colors paragraphs does not color the grid, but messages keep their color', isset($m[1])
-    && trim($m[1]) === ':not(.tq-og__bad):not(.tq-og__good):not(.tq-og__warn)');
+preg_match('/^(\S+) p(:not[^{]*)\{\s*color: inherit;/m', $css, $m);
+check('a theme that colors paragraphs does not color the grid, but messages keep their color', isset($m[2])
+    && trim($m[2]) === ':not(.tq-og__bad):not(.tq-og__good):not(.tq-og__warn)');
+// The shared script sets host.className when it draws, so only an attribute of our element survives.
+$drawn = file_get_contents(__DIR__ . '/../views/js/shared/option-grid.js');
+$element = file_get_contents(__DIR__ . '/../views/templates/hook/option_grid.tpl');
+check('the rule still finds the grid after the script has drawn it', strpos($drawn, "host.className = 'tq-og';") !== false
+    && preg_match('/^\[(data-[a-z-]+)\]$/', $m[1] ?? '', $by) === 1
+    && strpos($element, $by[1] . '=') !== false
+    && strpos($drawn, "removeAttribute('" . $by[1]) === false);
 
 echo "The shared grid file\n";
 $shared = file_get_contents(__DIR__ . '/../views/js/shared/option-grid.js');
