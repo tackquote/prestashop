@@ -25,7 +25,8 @@
   var removeLabel = '';
   var openForm;
 
-  // A quick view of a product has the same fields and ids as the page it is opened on.
+  // A quick view of a product has the same fields as the page it is opened on.
+  var BUTTON = '.tackquotes-open-btn';
   var QUICK_VIEW = '.quickview, [id^="quickview-modal"]';
 
   /** The fields with this name in the product the button stands in. */
@@ -48,7 +49,7 @@
 
   /** The product page's own button; the one in a quick view starts when it is pressed. */
   function pageButton() {
-    return Array.prototype.filter.call(document.querySelectorAll('#tackquotes-open-btn'), function (button) {
+    return Array.prototype.filter.call(document.querySelectorAll(BUTTON), function (button) {
       return !button.closest(QUICK_VIEW);
     })[0];
   }
@@ -58,8 +59,9 @@
       return;
     }
     var widget = openBtn.closest('.tackquotes-widget') || document;
+    // The ids are those of a theme's own copy of the template from before 1.8.1.
     function find(name) {
-      return widget.querySelector('#tackquotes-' + name);
+      return widget.querySelector('[data-tackquotes="' + name + '"]') || widget.querySelector('#tackquotes-' + name);
     }
     var modal = find('modal');
     var closeBtn = find('close');
@@ -71,6 +73,33 @@
       return;
     }
     openBtn.tackquotesReady = true;
+
+    // A quick view stands in a box the theme moves with `transform`, and such a box is the window
+    // to everything `position: fixed` in it. showModal() draws a <dialog> above the page instead,
+    // wherever it stands. A browser without it, or a theme's older copy, shows the box as before.
+    var isDialog = typeof modal.showModal === 'function';
+
+    function openModal() {
+      modal.style.display = 'flex';
+      if (isDialog && !modal.open) modal.showModal();
+    }
+
+    // close() gives the focus back to what had it before.
+    function closeModal() {
+      if (isDialog && modal.open) modal.close();
+      modal.style.display = 'none';
+    }
+
+    if (isDialog) {
+      // Escape, which the browser answers itself.
+      modal.addEventListener('close', function () {
+        modal.style.display = 'none';
+      });
+      // The theme closes its quick view on Escape too; the first one is for this form only.
+      modal.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') event.stopPropagation();
+      });
+    }
 
     // What the form is about: this product and its quantity box, or the combinations the
     // size and color grid (option-grid.js) added.
@@ -118,7 +147,7 @@
           remove.addEventListener('click', function () {
             gridLines.splice(gridLines.indexOf(line), 1);
             if (gridLines.length) showForm(true);
-            else modal.style.display = 'none';
+            else closeModal();
           });
           item.appendChild(name);
           item.appendChild(remove);
@@ -127,7 +156,7 @@
       }
       if (submitBtn) submitBtn.disabled = false;
       say(null);
-      modal.style.display = 'flex';
+      openModal();
     }
 
     // Without the list in the template the shopper could not see what is asked, so a theme
@@ -158,9 +187,7 @@
     });
 
     if (closeBtn) {
-      closeBtn.addEventListener('click', function () {
-        modal.style.display = 'none';
-      });
+      closeBtn.addEventListener('click', closeModal);
     }
 
     if (submitBtn) {
@@ -207,7 +234,8 @@
         body.set('lastName', lastName ? lastName.value : '');
         // Lane n10 G3: the seller's own questions, if the form shows any. The module reads
         // only the keys the seller's policy names.
-        var regFields = widget.querySelectorAll('#tackquotes-registration input, #tackquotes-registration select, #tackquotes-registration textarea');
+        var registration = find('registration');
+        var regFields = registration ? registration.querySelectorAll('input, select, textarea') : [];
         for (var i = 0; i < regFields.length; i++) {
           var field = regFields[i];
           if (!field.name) {
@@ -256,7 +284,7 @@
   document.addEventListener(
     'click',
     function (event) {
-      var button = event.target && event.target.closest && event.target.closest('#tackquotes-open-btn');
+      var button = event.target && event.target.closest && event.target.closest(BUTTON);
       if (button) start(button);
     },
     true

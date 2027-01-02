@@ -187,6 +187,7 @@ class TackApiClient
             $this->lastFailure = [
                 'status' => $httpCode,
                 'code' => is_array($data) && isset($data['code']) && is_string($data['code']) ? $data['code'] : '',
+                'fields' => self::refusedFields($data),
             ];
 
             return ['status' => $httpCode, 'data' => is_array($data) ? $data : [], 'error' => $message];
@@ -195,6 +196,28 @@ class TackApiClient
         $this->lastFailure = null;
 
         return ['status' => $httpCode, 'data' => is_array($data) ? $data : [], 'error' => null];
+    }
+
+    /**
+     * The fields an answer refuses, by their path in the request ("buyerEmail",
+     * "lineItems.0.name"). Such an answer has a list for a `message`, written for developers.
+     * An older TackQuote sends only that list, where each text starts with the path.
+     *
+     * @param mixed $data the decoded answer
+     *
+     * @return string[] empty when the message is a sentence written for people
+     */
+    private static function refusedFields($data)
+    {
+        $fields = [];
+        foreach (is_array($data) && isset($data['fields']) && is_array($data['fields']) ? $data['fields'] : [] as $field) {
+            $fields[] = is_array($field) && isset($field['field']) && is_string($field['field']) ? $field['field'] : '';
+        }
+        foreach (!$fields && is_array($data) && isset($data['message']) && is_array($data['message']) ? $data['message'] : [] as $text) {
+            $fields[] = is_string($text) ? (string) strtok($text, ' ') : '';
+        }
+
+        return $fields;
     }
 
     /**

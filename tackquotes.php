@@ -87,7 +87,7 @@ class TackQuotes extends Module implements WidgetInterface
     {
         $this->name = 'tackquotes';
         $this->tab = 'front_office_features';
-        $this->version = '1.8.0';
+        $this->version = '1.8.1';
         $this->author = 'TackQuote';
         // 1, not 0: PrestaShop skips constructing the module when rendering the Modules
         // page if this is 0, so `$this->warning` set in this constructor would never be
@@ -1112,7 +1112,10 @@ class TackQuotes extends Module implements WidgetInterface
             $customerLastName = (string) $this->context->customer->lastname;
         }
 
+        // A quick view has this form too, beside the page's own: no id may be on the page twice.
+        $uid = 'tackquotes-' . bin2hex(random_bytes(4));
         $this->context->smarty->assign([
+            'tackquotes_uid' => $uid,
             'tackquotes_product_id' => $productId,
             'tackquotes_button_label' => Configuration::get(self::CONFIG_BUTTON_LABEL) ?: self::DEFAULT_BUTTON_LABEL,
             // Plain text, escaped once by the template: {l} returns its translation unescaped
@@ -1127,7 +1130,7 @@ class TackQuotes extends Module implements WidgetInterface
             'tackquotes_fallback_placement' => (bool) $isFallback,
             // Lane n10 G3: built and escaped by TackQuotesRegistrationForm::html(); '' when
             // TackQuote has no policy for this store (an older TackQuote answers 404).
-            'tackquotes_registration_html' => TackQuotesRegistrationForm::html($this->individualRegistrationPolicy()),
+            'tackquotes_registration_html' => TackQuotesRegistrationForm::html($this->individualRegistrationPolicy(), $uid . '-reg'),
         ]);
 
         $this->quoteWidgetRendered = true;

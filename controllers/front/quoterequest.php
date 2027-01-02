@@ -106,8 +106,8 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
         // is the empty string and could overwrite one supplied on an earlier visit.
         // Passed through exactly as typed. Not truncated to fit `buyers.first_name`
         // (varchar(255)): silently storing half a surname is the same "quietly wrong data"
-        // problem this change exists to remove, and the endpoint answers an over-long
-        // value with a message naming the field and the limit.
+        // problem this change exists to remove, and the endpoint refuses an over-long
+        // value and names the field, which shopperError() tells the shopper.
         if ($firstName !== '') {
             $payload['firstName'] = $firstName;
         }
@@ -145,25 +145,20 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
             $payload['customFields'] = $answers['customFields'];
         }
 
-        $client = new TackApiClient($apiUrl, $apiKey, $this->module->version);
+        $client = $this->newClient($apiUrl, $apiKey);
         $result = $client->createQuoteRequest($payload);
 
         if (is_string($result)) {
-            // Lane n10 G4/G5: TackQuote's own message only for 400/422, where it names the
-            // field to fix (for example the seller's registration policy). Every other
-            // failure (no answer, 401, 403, 404, 5xx) is one fixed translated line, so a key
-            // or plan message never reaches a shopper. A revoked key hides the button until
-            // a successful Test connection.
+            // The shopper reads the store's own words (shopperError()); what TackQuote wrote is for
+            // the store's log. A revoked key hides the button until a successful Test connection.
             if (TackQuotesRegistrationForm::isKeyRevoked($client->lastFailure)) {
                 $this->module->markKeyRevoked($apiKey);
             }
             $status = is_array($client->lastFailure) ? (int) $client->lastFailure['status'] : 0;
+            // addLog() refuses a message with the characters of markup.
+            PrestaShopLogger::addLog('TackQuote: a quote request was not taken (HTTP ' . $status . '): ' . Tools::substr(preg_replace('/[<>={}\s]+/', ' ', $result), 0, 500), 2);
             $this->jsonError(
-                TackQuotesRegistrationForm::shopperError(
-                    $client->lastFailure,
-                    $result,
-                    $this->module->getTranslator()->trans('We could not send your quote request right now. Please try again later or contact the store.', [], 'Modules.Tackquotes.Shop')
-                ),
+                TackQuotesRegistrationForm::shopperError($client->lastFailure, $result, $this->refusalWords()),
                 ($status === 400 || $status === 422) ? 422 : 502
             );
 
@@ -174,6 +169,35 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
             'quoteId' => isset($result['id']) ? $result['id'] : null,
             'portalUrl' => isset($result['portalUrl']) ? $result['portalUrl'] : (isset($result['quoteUrl']) ? $result['quoteUrl'] : ''),
         ]);
+    }
+
+    /** @return TackApiClient the one place it is made, so that a test can answer for TackQuote */
+    protected function newClient($apiUrl, $apiKey)
+    {
+        return new TackApiClient($apiUrl, $apiKey, $this->module->version);
+    }
+
+    /** @return array the store's words for what TackQuote refuses, see shopperError() */
+    protected function refusalWords()
+    {
+        $t = $this->module->getTranslator();
+        $details = $t->trans('Details the store asks for', [], 'Modules.Tackquotes.Shop');
+
+        return [
+            'unavailable' => $t->trans('We could not send your quote request right now. Please try again later or contact the store.', [], 'Modules.Tackquotes.Shop'),
+            'email' => $t->trans('A valid email address is required.', [], 'Modules.Tackquotes.Shop'),
+            'check' => $t->trans('Please check these details. They may be missing, too long or not valid: %s.', [], 'Modules.Tackquotes.Shop'),
+            // This form has no field for a company name.
+            'company_only' => $t->trans('This store sells to businesses only. Please contact the store to get a quote.', [], 'Modules.Tackquotes.Shop'),
+            'work_email' => $t->trans('Please use your company email address. Personal and temporary email addresses are not accepted here.', [], 'Modules.Tackquotes.Shop'),
+            'labels' => [
+                'firstName' => $t->trans('First name', [], 'Modules.Tackquotes.Shop'),
+                'lastName' => $t->trans('Last name', [], 'Modules.Tackquotes.Shop'),
+                'note' => $t->trans('Note', [], 'Modules.Tackquotes.Shop'),
+                'company' => $details,
+                'customFields' => $details,
+            ],
+        ];
     }
 
     /**

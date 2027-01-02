@@ -8,7 +8,10 @@
  * in stubs.php; only the raw cURL call (TackApiClient::transport()) is scripted.
  *
  * Mutations, each turns a check here red:
- *   P1 TackQuotesRegistrationForm::shopperError(): pass the server message for every status.
+ *   P1 TackQuotesRegistrationForm::shopperError(): drop the status check, return $message at the
+ *      end, or drop `$fields ||`.
+ *   P7 TackApiClient::refusedFields(): return [].
+ *   P8 quoterequest.php: drop the addLog() line.
  *   P2 TackQuotesRegistrationForm::collect(): read every posted key, not only the policy's.
  *   P3 TackApiClient::exchange(): stop recording `code` in lastFailure.
  *   P4 TackApiClient::notifyLifecycle(): drop the capability check.
@@ -60,6 +63,11 @@ class RegTackQuotes extends TackQuotes
         return $this->client;
     }
 
+    public function getTranslator()
+    {
+        return $this->context->getTranslator();
+    }
+
     public function ctaReady()
     {
         return $this->isQuoteCtaReady();
@@ -98,13 +106,89 @@ $m->registrationPolicy();
 check('the policy is kept for the TTL (no second fetch)', $m->client->calls === []);
 
 // G4
-$fixed = 'We could not send your quote request right now.';
-check('422 passes the server message', TackQuotesRegistrationForm::shopperError(['status' => 422, 'code' => ''], 'Industry is required.', $fixed) === 'Industry is required.');
-$allFixed = true;
+$say = ['unavailable' => 'Later.', 'email' => 'Email?', 'check' => 'Check: %s.', 'company_only' => 'Company?', 'work_email' => 'Work email?',
+    'labels' => ['note' => 'Note', 'company' => 'Details', 'customFields' => 'Details']];
+$shown = function ($status, $text, $fields = []) use ($say) {
+    return TackQuotesRegistrationForm::shopperError(['status' => $status, 'code' => '', 'fields' => $fields], $text, $say);
+};
+foreach ([400, 422] as $status) {
+    check($status . ' says which fields, in the store\'s words', $shown($status, 'buyerEmail must be an email', ['buyerEmail']) === 'Email?'
+        && $shown($status, 'x', ['customFields', 'lineItems.0.name', 'note', 'company.city']) === 'Check: Note, Details.');
+    $raw = [$shown($status, 'lineItems.0.name must be shorter than or equal to 500 characters', ['lineItems.0.name']), $shown($status, 'The widget is required.', ['lineItems'])];
+    foreach (['buyerEmail is required', 'Invalid tenant', 'Plan limit reached', '', str_repeat('Industry is required. ', 60)] as $text) {
+        $raw[] = $shown($status, $text);
+    }
+    check($status . ' never shows raw server text', array_unique($raw) === ['Later.']);
+    $own = true;
+    foreach (['Industry is required.', 'Industry is required. Terms must be accepted.', 'Size must be one of: 1, 2.5.'] as $text) {
+        $own = $own && $shown($status, $text) === $text;
+    }
+    check($status . ' shows what the seller asks for', $own && $shown($status, 'A company name is required to register, this store sells to businesses only.') === 'Company?'
+        && $shown($status, 'Please register with your company email address. Personal and temporary email providers are not accepted for company accounts.') === 'Work email?');
+}
+$allFixed = TackQuotesRegistrationForm::shopperError(null, 'Industry is required.', $say) === 'Later.';
 foreach ([0, 401, 403, 404, 500, 503] as $status) {
-    $allFixed = $allFixed && TackQuotesRegistrationForm::shopperError(['status' => $status, 'code' => ''], 'Plan limit reached', $fixed) === $fixed;
+    $allFixed = $allFixed && $shown($status, 'Industry is required.', ['buyerEmail']) === 'Later.';
 }
 check('401/403/404/5xx/no answer show the fixed line', $allFixed);
+$c = new RegScriptedClient('https://api.tackquote.com/v1', 'sk_live', '1.8.1');
+$fields = function ($answer) use ($c) {
+    $c->answers['/integrations/prestashop/quote-requests'] = [400, json_encode($answer)];
+    $c->createQuoteRequest([]);
+
+    return $c->lastFailure['fields'];
+};
+$texts = ['buyerEmail must be an email', 'lineItems.0.name must be shorter than or equal to 500 characters'];
+check('an answer tells which fields it refuses, an older TackQuote\'s too', $fields(['message' => $texts]) === ['buyerEmail', 'lineItems.0.name']
+    && $fields(['message' => $texts, 'fields' => [['field' => 'phone', 'message' => 'x']]]) === ['phone']
+    && $fields(['message' => 'Industry is required.']) === []);
+
+
+class ModuleFrontController
+{
+    public $module;
+    public $context;
+}
+ob_start(); // quoterequest.php sends a header.
+require_once __DIR__ . '/../controllers/front/quoterequest.php';
+ob_end_clean();
+class RefusedRequest extends TackQuotesQuoteRequestModuleFrontController
+{
+    public $error;
+
+    protected function buildLineItems($productId, $quantity)
+    {
+        return [['name' => 'A', 'quantity' => 1, 'unitPrice' => 1.0]];
+    }
+
+    protected function newClient($apiUrl, $apiKey)
+    {
+        $client = new RegScriptedClient($apiUrl, $apiKey, '1.8.1');
+        $client->answers['/integrations/prestashop/quote-requests'] = [400, json_encode([
+            'message' => ['note must be shorter than or equal to 5 characters', 'lineItems.0.name = <b>{x}</b> is too long'],
+        ])];
+
+        return $client;
+    }
+
+    protected function jsonError($message, $httpCode = 400)
+    {
+        $this->error = [$httpCode, $message];
+    }
+
+    public function ajaxRender()
+    {
+    }
+}
+$request = new RefusedRequest();
+$request->module = $m;
+$request->context = new StubContext();
+Tools::$request = ['ajax' => '1', 'email' => 'a@example.com', 'product_id' => '7'];
+@$request->postProcess(); // It sends a header, and this script has printed already.
+Tools::reset();
+check('the shopper reads the store\'s words and the shop\'s log has the original',
+    $request->error === [422, 'Please check these details. They may be missing, too long or not valid: Note.']
+    && PrestaShopLogger::$lines === ['TackQuote: a quote request was not taken (HTTP 400): note must be shorter than or equal to 5 characters, lineItems.0.name b x /b is too long']);
 
 // G5
 $c = new RegScriptedClient('https://api.tackquote.com/v1', 'sk_live', '1.6.0');

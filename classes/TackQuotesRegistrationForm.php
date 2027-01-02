@@ -192,21 +192,54 @@ class TackQuotesRegistrationForm
     }
 
     /**
-     * The one line a shopper sees when a quote request fails (lane n10 G4). TackQuote's
-     * own message is shown only for 400 and 422, where it names the field to fix; every
-     * other failure (no answer, 401, 403, 404, 429, 5xx) gets the store's fixed line, so
-     * an internal message (a revoked key, a plan limit) never reaches a shopper.
+     * The one line a shopper sees when a quote request fails (lane n10 G4). TackQuote's text is
+     * never shown as it is, except a sentence about the seller's own questions ("Industry is
+     * required."). What it refuses is said in the store's words: the email, or the names of the
+     * fields. Anything else, a key or plan message too, is the store's one general line. The
+     * caller writes the original to the store's log.
      *
-     * @param array{status: int, code: string}|null $failure ApiClient::$lastFailure.
+     * @param array{status: int, code: string, fields?: string[]}|null $failure ApiClient::$lastFailure.
+     * @param string $serverMessage
+     * @param array  $say `unavailable`, `email`, `check` (with one %s), `company_only`,
+     *                    `work_email`, and `labels`: the shopper's name of a field, by the first
+     *                    part of its path.
      */
-    public static function shopperError($failure, $serverMessage, $fixedLine)
+    public static function shopperError($failure, $serverMessage, $say)
     {
         $status = is_array($failure) ? (int) (self::v($failure, 'status', 0)) : 0;
-        if (($status === 400 || $status === 422) && trim($serverMessage) !== '') {
-            return $serverMessage;
+        if ($status !== 400 && $status !== 422) {
+            return $say['unavailable'];
         }
 
-        return $fixedLine;
+        $fields = [];
+        foreach (self::v($failure, 'fields', []) as $path) {
+            $path = explode('.', (string) $path);
+            $fields[] = $path[0];
+        }
+        if (in_array('buyerEmail', $fields, true)) {
+            return $say['email'];
+        }
+        $named = array_unique(array_values(array_intersect_key($say['labels'], array_flip($fields))));
+        if ($named) {
+            return sprintf($say['check'], implode(', ', $named));
+        }
+        $message = trim($serverMessage);
+        if ($fields || strlen($message) > 1000) {
+            return $say['unavailable'];
+        }
+        if (strpos($message, 'A company name is required to register') === 0) {
+            return $say['company_only'];
+        }
+        if (strpos($message, 'Please register with your company email address.') === 0) {
+            return $say['work_email'];
+        }
+
+        // One sentence for each question, each with the seller's own name for it.
+        return preg_match(
+            '/ (?:is required|must be (?:accepted|a number|a valid date|an email address|a phone number'
+            . '|255 characters or fewer|one of: [^\r\n]+))\.$/',
+            $message
+        ) === 1 ? $message : $say['unavailable'];
     }
 
     /** Whether the failure is TackQuote refusing the key itself (revoked, expired or unknown). */

@@ -51,10 +51,27 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  /* It is a <dialog>, which browsers draw as a small box with a border of its own. */
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  overflow: auto;
+}
+
+/* The dark layer is the box itself. */
+.tackquotes-modal::backdrop {
+  background: transparent;
 }
 
 .tackquotes-modal-content {
   position: relative;
+  /* Centered, and never cut at the top when it is taller than the window. */
+  margin: auto;
   background: #fff;
   border-radius: 6px;
   padding: 24px;

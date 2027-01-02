@@ -22,7 +22,7 @@
  *   G12 evaluate(): let layout() ask, or drop rulesBroken().
  *   G14 registerAsset(): drop the `version` option, the `remote` address, the "Smart cache"
  *       check, or isThemeFile().
- *   G15 upgrade-1.8.0.php: leave out Media::clearCache().
+ *   G15 upgrade-1.8.1.php: leave out Media::clearCache().
  *   G16 tackquotes.css: drop the grid's paragraph color, or one of its three exceptions.
  *   G17 chosenLine(): the product's reference, no combination id for the price, a partial
  *       match, or no options in the name; quoterequest.php: fall back to the product.

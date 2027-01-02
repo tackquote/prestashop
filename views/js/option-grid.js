@@ -217,7 +217,7 @@
       page = c && c[3] === 1 ? c : null;
     }
     var button =
-      document.querySelector('.add-to-cart') || document.getElementById('tackquotes-open-btn');
+      document.querySelector('.add-to-cart') || document.querySelector('.tackquotes-open-btn');
     var own = window.getComputedStyle(host);
     var look = button ? window.getComputedStyle(button) : null;
     var p = palette({
