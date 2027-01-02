@@ -19,6 +19,9 @@
  *   J14 tackquotes.js: let a quick view take the grid's form over.
  *   J15 tackquotes.js: take the page's quantity over the shopper's own, or never.
  *   J16 tackquotes.js: only hide the message before, not remove it.
+ *   J17 tackquotes.js: show the dialog with `display` only (the dark layer stays in the quick view).
+ *   J18 tackquotes.js: let Escape go on to the theme's quick view.
+ *   J19 quote_button.tpl: give a field a fixed id.
  *
  * Run: node tests/option-grid-browser.test.js   (exit 0 = all passed)
  */
@@ -188,7 +191,7 @@ test('the quote form lists the grid\'s lines and sends them once', async () => {
     addEventListener: (name, fn) => { if (name === 'DOMContentLoaded') ready = fn; },
     querySelector: (id) => el[id.slice(1)] || null,
     createElement: () => new El(),
-    querySelectorAll: (what) => (what.includes('group[') ? options : what === '#tackquotes-open-btn' ? [el['tackquotes-open-btn']] : []),
+    querySelectorAll: (what) => (what.includes('group[') ? options : what === '.tackquotes-open-btn' ? [el['tackquotes-open-btn']] : []),
   };
   const sent = [];
   global.fetch = (_, options) => {
@@ -254,12 +257,12 @@ function productOnPage(productId, group, qty, quickView, inForm) {
   const field = (name, value) => ({ name, value, type: 'select-one', closest: (what) => (what.includes('quickview') ? quickView : null) });
   const fields = [field('group[1]', group), ...(qty === null ? [] : [field('qty', qty)])];
   const fieldsOf = { querySelectorAll: (what) => fields.filter((f) => what.includes('group[') ? f.name.startsWith('group[') : what === '[name="qty"]' && f.name === 'qty') };
-  const widget = { querySelector: (id) => parts[id.replace('#tackquotes-', '')] || null, querySelectorAll: () => [] };
+  const widget = { querySelector: (what) => parts[(/^\[data-tackquotes="([\w-]+)"\]$/.exec(what) || [])[1]] || null };
   const button = parts['open-btn'];
   button.attrs = { 'data-product-id': productId, 'data-ajax-url': '/quote', 'data-msg-success': 'Sent', 'data-msg-network-error': 'No answer' };
   button.closest = (what) => {
     if (what === '.tackquotes-widget') return widget;
-    if (what === '#tackquotes-open-btn') return button;
+    if (what === '.tackquotes-open-btn') return button;
     if (what === 'form') return inForm ? fieldsOf : null;
     return quickView;
   };
@@ -289,7 +292,7 @@ for (const inForm of [true, false]) {
         addEventListener: (name, fn) => { on[name] = fn; },
         createElement: () => new El(),
         querySelector: () => assert.fail('looked in the whole page'),
-        querySelectorAll: (what) => (what === '#tackquotes-open-btn' ? page.map((p) => p.button) : page.flatMap((p) => p.fieldsOf.querySelectorAll(what))),
+        querySelectorAll: (what) => (what === '.tackquotes-open-btn' ? page.map((p) => p.button) : page.flatMap((p) => p.fieldsOf.querySelectorAll(what))),
       },
     });
     const wait = () => new Promise((resolve) => setImmediate(resolve));
@@ -349,6 +352,55 @@ for (const inForm of [true, false]) {
     assert.deepEqual(messages(), ['No answer', 'block', '', 'none']);
   });
 }
+
+test('the form of a quick view is drawn above the whole window, and Escape closes only it', () => {
+  const view = { querySelectorAll: () => [] };
+  const { parts, button } = productOnPage('9', '4', null, view, true);
+  const modal = parts.modal;
+  const calls = [];
+  Object.assign(modal, {
+    open: false,
+    showModal() { assert.equal(this.style.display, 'flex'); assert.equal(this.open, false); this.open = true; calls.push('show'); },
+    close() { this.open = false; calls.push('close'); this.on.close(); },
+  });
+  const on = {};
+  vm.runInNewContext(fs.readFileSync(js('tackquotes.js'), 'utf8'), {
+    window: {},
+    document: { addEventListener: (name, fn) => { on[name] = fn; }, createElement: () => new El(), querySelectorAll: () => [] },
+  });
+  const press = () => { on.click({ target: button }); button.on.click(); };
+  press();
+  press();
+  assert.deepEqual(calls, ['show'], 'shown once');
+  parts.close.on.click();
+  assert.deepEqual([calls, modal.style.display], [['show', 'close'], 'none']);
+
+  press();
+  const stopped = [];
+  for (const key of ['Escape', 'Tab']) modal.on.keydown({ key, stopPropagation: () => stopped.push(key) });
+  assert.deepEqual(stopped, ['Escape'], 'the quick view behind stays open');
+  modal.close(); // The browser's own answer to Escape.
+  assert.equal(modal.style.display, 'none');
+  press();
+  assert.deepEqual([modal.open, modal.style.display], [true, 'flex']);
+});
+
+test('the template is a dialog, its ids are its own and every label names one of them', () => {
+  const tpl = fs.readFileSync(path.join(__dirname, '../views/templates/hook/quote_button.tpl'), 'utf8').replace(/\{\*[\s\S]*?\*\}/g, '');
+  assert.match(tpl, /<dialog class="tackquotes-modal" data-tackquotes="modal"[\s\S]*<\/dialog>/);
+  const uid = "{$tackquotes_uid|escape:'html':'UTF-8'}-";
+  const ids = [...tpl.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, 6);
+  assert.deepEqual(ids.filter((id) => !id.startsWith(uid)), []);
+  const named = [...tpl.matchAll(/\s(?:for|aria-labelledby|aria-describedby)="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(named.filter((id) => !ids.includes(id)), []);
+  assert.equal(named.length, 6);
+  // Every part the script looks for.
+  const script = fs.readFileSync(js('tackquotes.js'), 'utf8');
+  const wanted = [...new Set([...script.matchAll(/find\('(\w+)'\)/g)].map((m) => m[1]))];
+  assert.ok(wanted.length > 10);
+  assert.deepEqual(wanted.filter((name) => !tpl.includes(`data-tackquotes="${name}"`)), []);
+});
 
 test('the page gives the shared grid everything it calls', async () => {
   const shared = fs.readFileSync(js('shared/option-grid.js'), 'utf8');

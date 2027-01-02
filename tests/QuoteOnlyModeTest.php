@@ -370,6 +370,14 @@ check(
     $module->hookDisplayProductAdditionalInfo($product) !== ''
 );
 check('quote-only: CTA marked as quote-only in the template vars', !empty($module->context->smarty->assigned['tackquotes_quote_only']));
+$uids = [];
+foreach ([1, 2] as $time) {
+    $form = makeModule();
+    runGuard($form, 'product', ['id_product' => 7]);
+    $form->hookDisplayProductActions($product);
+    $uids[] = $form->context->smarty->assigned['tackquotes_uid'] ?? '';
+}
+check('the form of the page and the one of a quick view have ids of their own', $uids[0] !== '' && $uids[1] !== '' && $uids[0] !== $uids[1]);
 
 // The two messages the script shows are handed over as plain text and escaped once by
 // the template: {l} returns its translation unescaped (smartyTranslate, 8.2.0 and 9.0.0),
