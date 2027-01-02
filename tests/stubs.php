@@ -238,6 +238,16 @@ class Group
 
 class Validate
 {
+    public static function isEmail($email)
+    {
+        return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    public static function isName($name)
+    {
+        return true;
+    }
+
     /** classes/Validate.php: digits only, up to 4294967295. */
     public static function isUnsignedId($id)
     {

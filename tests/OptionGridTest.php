@@ -24,6 +24,8 @@
  *       check, or isThemeFile().
  *   G15 upgrade-1.7.1.php: leave out Media::clearCache().
  *   G16 tackquotes.css: drop the grid's paragraph color, or one of its three exceptions.
+ *   G17 chosenLine(): the product's reference, no combination id for the price, a partial
+ *       match, or no options in the name; quoterequest.php: fall back to the product.
  *   G13 countAsk(): always yes. layout(): forget the old layout.
  *
  * Run: php tests/OptionGridTest.php   (exit 0 = all passed)
@@ -229,6 +231,11 @@ class GridTackQuotes extends TackQuotes
     public $client;
     public static $core = '8.2.7';
 
+    public function getTranslator()
+    {
+        return $this->context->getTranslator();
+    }
+
     protected function coreVersion()
     {
         return self::$core;
@@ -331,6 +338,7 @@ function mounted($m)
     return $m->hookDisplayFooterProduct(['product' => new ArrayObject(['id_product' => 7])]) !== '';
 }
 
+ob_start(); // quoterequest.php sends a header.
 echo "Where a grid appears\n";
 check('a ready product gets the element', mounted(module()));
 $m = module();
@@ -588,24 +596,76 @@ class ModuleFrontController
 require_once __DIR__ . '/../controllers/front/quoterequest.php';
 class SingleProductRequest extends TackQuotesQuoteRequestModuleFrontController
 {
-    public function line($m)
+    public $error;
+
+    public function line($m, $quantity = 1)
     {
         $this->module = $m;
         $this->context = $m->context;
         $this->context->language = (object) ['id' => 1];
+        $lines = $this->buildLineItems(7, $quantity);
 
-        return $this->buildLineItems(7, 1)[0];
+        return $lines === null ? null : $lines[0];
+    }
+
+    public function post($m)
+    {
+        $this->module = $m;
+        $this->context = $m->context;
+        $this->error = null;
+        Tools::$request += ['ajax' => '1', 'email' => 'a@b.test', 'product_id' => '7', 'quantity' => '1'];
+        $this->postProcess();
+
+        return $this->error;
+    }
+
+    public function ajaxRender()
+    {
+    }
+
+    protected function jsonError($message, $httpCode = 400)
+    {
+        $this->error = [$httpCode, $message];
     }
 }
 $m = module();
+Product::$rows = [];
 $got = (new SingleProductRequest())->line($m);
 check('the shop\'s own currency: the product id goes with the price', $got['unitPrice'] === 10.0 && $got['externalProductId'] === '7');
 $m = module();
+Product::$rows = [];
 $m->context->currency = (object) ['id' => 2, 'iso_code' => 'EUR'];
 Product::$rate = 0.5;
 $got = (new SingleProductRequest())->line($m);
 check('another currency: its price, and the synced product keeps its own', $got['unitPrice'] === 5.0 && $got['sku'] === 'SHIRT' && !isset($got['externalProductId']));
+$m = module();
+$m->context->currency = (object) ['id' => 2, 'iso_code' => 'EUR'];
+Product::$rate = 0.5;
 check('the grid sends the same currency', $m->optionGridQuoteLines(7, lines([11 => 1]))[0]['unitPrice'] === 5.0);
+
+echo "The product's own button, with combinations\n";
+$chosen = function ($group, $quantity = 1, $rows = null) {
+    $m = module();
+    Configuration::updateValue(TackOptionGrid::CONFIG_ENABLED, 0);
+    Product::$rows = $rows === null ? Product::$rows : $rows;
+    Tools::$request = ['group' => $group];
+
+    return (new SingleProductRequest())->line($m, $quantity);
+};
+check('the chosen combination: its SKU and its options, grid on or off',
+    $chosen(['2' => '4', '1' => '1']) === ['name' => 'Work shirt (Size: S, Color: Sand)', 'quantity' => 1, 'unitPrice' => 10.0, 'sku' => 'SHIRT-13']);
+$chosen(['1' => '2', '2' => '3'], 12);
+$call = end(Product::$priceCalls);
+check('its own price, at this quantity', $call['ipa'] === 12 && $call['quantity'] === 12 && $chosen(['1' => '2', '2' => '3'], 12)['unitPrice'] === 9.0);
+check('no product id, as the grid', !isset($chosen(['1' => '1', '2' => '3'])['externalProductId']));
+check('the product\'s own reference is no combination\'s', !isset($chosen(['1' => '1'], 1, [row(11, 1, 'Size', 1, 'S', ['reference' => 'SHIRT'])])['sku']));
+foreach (['nothing' => false, 'one of two' => ['1' => '1'], 'not a pair of this product' => ['1' => '2', '2' => '4'], 'junk' => ['1' => ['1'], '2' => '3']] as $what => $group) {
+    check($what . ' chosen: no line', $chosen($group) === null);
+}
+$m = module();
+Tools::$request = ['group' => ['1' => '1']];
+check('and the shopper is asked to choose', (new SingleProductRequest())->post($m) === [400, 'Choose the options of this product first.']);
+Tools::reset();
 
 echo "Posted lines\n";
 check('junk is dropped, repeats add up', TackOptionGrid::parseLines('[{"id":"11","quantity":2},{"id":"11","quantity":3},{"id":"x","quantity":1},{"id":"12","quantity":-4},7]') === [11 => 5]);

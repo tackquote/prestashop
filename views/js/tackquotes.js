@@ -20,7 +20,22 @@
 (function () {
   'use strict';
 
-  document.addEventListener('DOMContentLoaded', function () {
+  // What the grid added outlives start(), which runs again when the theme draws the button anew.
+  var gridLines = [];
+  var removeLabel = '';
+  var openForm;
+
+  /** The options chosen in the theme's own product form, by field name (`group[3]`). */
+  function chosenOptions(button) {
+    var form = button.closest('form');
+    var fields = (form || document).querySelectorAll('[name^="group["]');
+    return Array.prototype.filter.call(fields, function (field) {
+      // A quick view of another product has the same fields.
+      return (form || !field.closest('.quickview')) && (field.type !== 'radio' || field.checked);
+    });
+  }
+
+  function start() {
     var openBtn = document.getElementById('tackquotes-open-btn');
     var modal = document.getElementById('tackquotes-modal');
     var closeBtn = document.getElementById('tackquotes-close');
@@ -28,14 +43,13 @@
     var errorEl = document.getElementById('tackquotes-error');
     var successEl = document.getElementById('tackquotes-success');
 
-    if (!openBtn || !modal) {
+    if (!openBtn || !modal || openBtn.tackquotesReady) {
       return;
     }
+    openBtn.tackquotesReady = true;
 
     // What the form is about: this product and its quantity box, or the combinations the
     // size and color grid (option-grid.js) added.
-    var gridLines = [];
-    var removeLabel = '';
     var aboutGrid = false;
     var linesEl = document.getElementById('tackquotes-lines');
     var quantityEl = document.getElementById('tackquotes-quantity');
@@ -74,7 +88,8 @@
 
     // Without the list in the template the shopper could not see what is asked, so a theme
     // that overrides quote_button.tpl with an older copy gets no grid.
-    if (linesEl) {
+    openForm = showForm;
+    if (linesEl && !window.TackQuotesForm) {
       window.TackQuotesForm = {
         /** Lines `{id, name, quantity}`; the same combination again adds up. */
         add: function (lines, remove) {
@@ -88,7 +103,7 @@
           });
         },
         open: function () {
-          showForm(true);
+          openForm(true);
         },
       };
     }
@@ -134,6 +149,10 @@
               })
             )
           );
+        } else {
+          chosenOptions(openBtn).forEach(function (field) {
+            body.set(field.name, field.value);
+          });
         }
         // Read defensively: a merchant override of quote_button.tpl may not carry the name
         // inputs, and reading .value off null would throw and take the whole submission
@@ -186,6 +205,15 @@
             errorEl.style.display = 'block';
           });
       });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    start();
+    // In quote-only mode the button stands in `.product-additional-info`, which the theme
+    // replaces each time another option is chosen (themes/_core/js/product.js).
+    if (window.prestashop && window.prestashop.on) {
+      window.prestashop.on('updatedProduct', start);
     }
   });
 })();

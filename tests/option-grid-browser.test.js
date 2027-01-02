@@ -11,6 +11,8 @@
  *   J6 dress(): do not pass --tq-good, --tq-bad and --tq-warn on.
  *   J7 border(): answer null always (no lines around the boxes on a mid-gray page).
  *   J8 dress(): write over a theme's own --tq-input-border.
+ *   J9 tackquotes.js: leave out the chosen options, or send a radio that is not checked.
+ *   J10 tackquotes.js: do not start again after the theme has replaced the button.
  *
  * Run: node tests/option-grid-browser.test.js   (exit 0 = all passed)
  */
@@ -46,6 +48,9 @@ class El {
   }
   appendChild(child) {
     this.children.push(child);
+  }
+  closest() {
+    return null;
   }
   addEventListener(name, fn) {
     this.on[name] = fn;
@@ -163,11 +168,21 @@ test('the quote form lists the grid\'s lines and sends them once', async () => {
   el['tackquotes-quantity'].value = '1';
   el['tackquotes-open-btn'].attrs = { 'data-product-id': '7', 'data-ajax-url': '/quote', 'data-msg-success': 'Sent' };
   let ready;
+  const quickView = { closest: () => ({}) };
+  const option = (name, value, more) => ({ name, value, type: 'select-one', closest: () => null, ...more });
+  const options = [
+    option('group[1]', '2'),
+    option('group[2]', '4', { type: 'radio', checked: true }),
+    option('group[2]', '3', { type: 'radio', checked: false }),
+    option('group[1]', '9', quickView),
+  ];
+  let redrawn;
+  global.window.prestashop = { on: (name, fn) => { if (name === 'updatedProduct') redrawn = fn; } };
   global.document = {
     addEventListener: (_, fn) => { ready = fn; },
     getElementById: (id) => el[id] || null,
     createElement: () => new El(),
-    querySelectorAll: () => [],
+    querySelectorAll: (what) => (what.includes('group[') ? options : []),
   };
   const sent = [];
   global.fetch = (_, options) => {
@@ -195,6 +210,7 @@ test('the quote form lists the grid\'s lines and sends them once', async () => {
   assert.equal(field.style.display, '');
   await press();
   assert.equal(sent[0].get('lines'), null);
+  assert.deepEqual([sent[0].getAll('group[1]'), sent[0].getAll('group[2]')], [['2'], ['4']]);
   assert.equal(submit.disabled, false);
 
   form.open();
@@ -205,6 +221,21 @@ test('the quote form lists the grid\'s lines and sends them once', async () => {
   form.open();
   await press();
   assert.equal(sent[2].get('lines'), null);
+  assert.equal(sent[1].get('group[1]'), null);
+
+  // The theme draws the button anew after another choice; what the grid added stays.
+  form.add([{ id: '12', name: 'M / Navy', quantity: 2 }], 'Remove');
+  const attrs = el['tackquotes-open-btn'].attrs;
+  for (const id of ['open-btn', 'modal', 'submit', 'lines']) el[`tackquotes-${id}`] = new El();
+  el['tackquotes-open-btn'].attrs = attrs;
+  redrawn();
+  const handler = el['tackquotes-open-btn'].on.click;
+  handler();
+  assert.equal(el['tackquotes-modal'].style.display, 'flex');
+  redrawn();
+  assert.equal(el['tackquotes-open-btn'].on.click, handler, 'bound once');
+  form.open(); // The grid keeps the object it was given first.
+  assert.deepEqual([el['tackquotes-lines'].children.length, el['tackquotes-lines'].style.display], [1, '']);
 });
 
 test('the page gives the shared grid everything it calls', async () => {
