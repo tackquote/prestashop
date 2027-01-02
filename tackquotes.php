@@ -1245,7 +1245,8 @@ class TackQuotes extends Module implements WidgetInterface
     }
 
     /**
-     * Enqueue the button's CSS/JS on product pages only.
+     * Enqueue the button's CSS/JS on product pages, and on every page that can open a product
+     * in the theme's quick view: that view is the product's own templates, button included.
      *
      * @param array $params
      */
@@ -1254,15 +1255,34 @@ class TackQuotes extends Module implements WidgetInterface
         if (!(int) Configuration::get(self::CONFIG_ENABLE_WIDGET)) {
             return;
         }
-        if (!$this->context->controller instanceof ProductController) {
+        $isProduct = $this->context->controller instanceof ProductController;
+        if (!$isProduct && !$this->canOpenQuickView()) {
             return;
         }
 
         $this->registerAsset('tackquotes-style', 'css/tackquotes.css');
         $this->registerAsset('tackquotes-script', 'js/tackquotes.js');
-        if ($this->isOptionGridReady()) {
+        if ($isProduct && $this->isOptionGridReady()) {
             $this->registerAsset('tackquotes-option-grid', 'js/option-grid.js');
         }
+    }
+
+    /**
+     * Any page may list products (category, search, home, a CMS page with a product module), and
+     * nothing says which does. Checkout and the customer's own pages do not. The shop's
+     * PS_QUICK_VIEW setting is no answer: the classic theme prints its quick view link whatever
+     * it says (8.2.9, catalog/_partials/miniatures/product.tpl).
+     *
+     * @return bool
+     */
+    private function canOpenQuickView()
+    {
+        $controller = $this->context->controller;
+        $page = isset($controller->php_self) ? (string) $controller->php_self : '';
+
+        return $this->isQuoteCtaReady()
+            && empty($controller->auth)
+            && !in_array($page, ['order', 'authentication', 'password', 'registration'], true);
     }
 
     /**

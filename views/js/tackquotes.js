@@ -25,25 +25,49 @@
   var removeLabel = '';
   var openForm;
 
-  /** The options chosen in the theme's own product form, by field name (`group[3]`). */
-  function chosenOptions(button) {
+  // A quick view of a product has the same fields and ids as the page it is opened on.
+  var QUICK_VIEW = '.quickview, [id^="quickview-modal"]';
+
+  /** The fields with this name in the product the button stands in. */
+  function productFields(button, selector) {
     var form = button.closest('form');
-    var fields = (form || document).querySelectorAll('[name^="group["]');
+    var quickView = button.closest(QUICK_VIEW);
+    var fields = form ? form.querySelectorAll(selector) : [];
+    if (!fields.length) fields = (quickView || document).querySelectorAll(selector);
     return Array.prototype.filter.call(fields, function (field) {
-      // A quick view of another product has the same fields.
-      return (form || !field.closest('.quickview')) && (field.type !== 'radio' || field.checked);
+      return field.closest(QUICK_VIEW) === quickView;
     });
   }
 
-  function start() {
-    var openBtn = document.getElementById('tackquotes-open-btn');
-    var modal = document.getElementById('tackquotes-modal');
-    var closeBtn = document.getElementById('tackquotes-close');
-    var submitBtn = document.getElementById('tackquotes-submit');
-    var errorEl = document.getElementById('tackquotes-error');
-    var successEl = document.getElementById('tackquotes-success');
+  /** The options chosen in the theme's own product form, by field name (`group[3]`). */
+  function chosenOptions(button) {
+    return productFields(button, '[name^="group["]').filter(function (field) {
+      return field.type !== 'radio' || field.checked;
+    });
+  }
 
-    if (!openBtn || !modal || openBtn.tackquotesReady) {
+  /** The product page's own button; the one in a quick view starts when it is pressed. */
+  function pageButton() {
+    return Array.prototype.filter.call(document.querySelectorAll('#tackquotes-open-btn'), function (button) {
+      return !button.closest(QUICK_VIEW);
+    })[0];
+  }
+
+  function start(openBtn) {
+    if (!openBtn || openBtn.tackquotesReady) {
+      return;
+    }
+    var widget = openBtn.closest('.tackquotes-widget') || document;
+    function find(name) {
+      return widget.querySelector('#tackquotes-' + name);
+    }
+    var modal = find('modal');
+    var closeBtn = find('close');
+    var submitBtn = find('submit');
+    var errorEl = find('error');
+    var successEl = find('success');
+
+    if (!modal) {
       return;
     }
     openBtn.tackquotesReady = true;
@@ -51,13 +75,34 @@
     // What the form is about: this product and its quantity box, or the combinations the
     // size and color grid (option-grid.js) added.
     var aboutGrid = false;
-    var linesEl = document.getElementById('tackquotes-lines');
-    var quantityEl = document.getElementById('tackquotes-quantity');
+    var linesEl = find('lines');
+    var quantityEl = find('quantity');
+    var ownQuantity = false;
+    if (quantityEl) {
+      quantityEl.addEventListener('input', function () {
+        ownQuantity = true;
+      });
+    }
+
+    /** One message at a time: the one before it leaves the page, not only the eye. */
+    function say(el, text) {
+      [errorEl, successEl].forEach(function (one) {
+        if (!one) return;
+        one.textContent = one === el ? text : '';
+        one.style.display = one === el ? 'block' : 'none';
+      });
+    }
 
     function showForm(withGrid) {
       aboutGrid = withGrid && gridLines.length > 0;
       if (quantityEl && quantityEl.parentElement) {
         quantityEl.parentElement.style.display = aboutGrid ? 'none' : '';
+      }
+      // As many as the shopper set beside "Add to cart", until they change it in this form.
+      if (quantityEl && !ownQuantity) {
+        var box = productFields(openBtn, '[name="qty"]')[0];
+        var wanted = box ? parseInt(box.value, 10) : 0;
+        if (wanted > 0) quantityEl.value = String(wanted);
       }
       if (linesEl) {
         linesEl.style.display = aboutGrid ? '' : 'none';
@@ -81,15 +126,15 @@
         });
       }
       if (submitBtn) submitBtn.disabled = false;
-      if (errorEl) errorEl.style.display = 'none';
-      if (successEl) successEl.style.display = 'none';
+      say(null);
       modal.style.display = 'flex';
     }
 
     // Without the list in the template the shopper could not see what is asked, so a theme
     // that overrides quote_button.tpl with an older copy gets no grid.
-    openForm = showForm;
-    if (linesEl && !window.TackQuotesForm) {
+    var onPage = !openBtn.closest(QUICK_VIEW);
+    if (onPage) openForm = showForm;
+    if (onPage && linesEl && !window.TackQuotesForm) {
       window.TackQuotesForm = {
         /** Lines `{id, name, quantity}`; the same combination again adds up. */
         add: function (lines, remove) {
@@ -120,16 +165,15 @@
 
     if (submitBtn) {
       submitBtn.addEventListener('click', function () {
-        var email = document.getElementById('tackquotes-email').value;
-        var firstName = document.getElementById('tackquotes-firstname');
-        var lastName = document.getElementById('tackquotes-lastname');
-        var quantity = document.getElementById('tackquotes-quantity').value;
-        var note = document.getElementById('tackquotes-note').value;
+        var email = find('email').value;
+        var firstName = find('firstname');
+        var lastName = find('lastname');
+        var quantity = find('quantity').value;
+        var note = find('note').value;
         var ajaxUrl = openBtn.getAttribute('data-ajax-url');
         var productId = openBtn.getAttribute('data-product-id');
 
-        errorEl.style.display = 'none';
-        successEl.style.display = 'none';
+        say(null);
         submitBtn.disabled = true;
 
         var body = new URLSearchParams();
@@ -163,7 +207,7 @@
         body.set('lastName', lastName ? lastName.value : '');
         // Lane n10 G3: the seller's own questions, if the form shows any. The module reads
         // only the keys the seller's policy names.
-        var regFields = document.querySelectorAll('#tackquotes-registration input, #tackquotes-registration select, #tackquotes-registration textarea');
+        var regFields = widget.querySelectorAll('#tackquotes-registration input, #tackquotes-registration select, #tackquotes-registration textarea');
         for (var i = 0; i < regFields.length; i++) {
           var field = regFields[i];
           if (!field.name) {
@@ -185,10 +229,11 @@
           .then(function (result) {
             submitBtn.disabled = false;
             if (!result.ok || !result.data.success) {
-              errorEl.textContent =
+              say(
+                errorEl,
                 (result.data && result.data.message) ||
-                'Could not create the quote. Please try again.';
-              errorEl.style.display = 'block';
+                  'Could not create the quote. Please try again.'
+              );
               return;
             }
             if (sentLines) {
@@ -196,24 +241,35 @@
               gridLines = [];
               submitBtn.disabled = true;
             }
-            successEl.textContent = openBtn.getAttribute('data-msg-success');
-            successEl.style.display = 'block';
+            say(successEl, openBtn.getAttribute('data-msg-success'));
           })
           .catch(function () {
             submitBtn.disabled = false;
-            errorEl.textContent = openBtn.getAttribute('data-msg-network-error');
-            errorEl.style.display = 'block';
+            say(errorEl, openBtn.getAttribute('data-msg-network-error'));
           });
       });
     }
   }
 
+  // A quick view arrives in the page when a shopper opens it, and the theme tells nobody.
+  // Its button is made ready by the press itself, before the press reaches it.
+  document.addEventListener(
+    'click',
+    function (event) {
+      var button = event.target && event.target.closest && event.target.closest('#tackquotes-open-btn');
+      if (button) start(button);
+    },
+    true
+  );
+
   document.addEventListener('DOMContentLoaded', function () {
-    start();
+    start(pageButton());
     // In quote-only mode the button stands in `.product-additional-info`, which the theme
     // replaces each time another option is chosen (themes/_core/js/product.js).
     if (window.prestashop && window.prestashop.on) {
-      window.prestashop.on('updatedProduct', start);
+      window.prestashop.on('updatedProduct', function () {
+        start(pageButton());
+      });
     }
   });
 })();

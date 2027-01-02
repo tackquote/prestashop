@@ -689,6 +689,27 @@ function assets($core, array $settings = [], $rtl = false)
 
     return array_values($m->context->controller->assets);
 }
+/** The file names registered on a page of this kind. */
+function assetsOn($page, $auth = false, $ready = true)
+{
+    $m = module();
+    if (!$ready) {
+        Configuration::updateValue(TackQuotes::CONFIG_API_KEY, '');
+    }
+    $m->context->language = (object) ['id' => 1, 'is_rtl' => false];
+    $m->context->controller = new StubFrontController($page);
+    $m->context->controller->auth = $auth;
+    $m->hookDisplayHeader([]);
+
+    return array_map(function ($asset) {
+        return basename($asset[0]);
+    }, array_values($m->context->controller->assets));
+}
+foreach (['category', 'search', 'index', 'cms', 'cart', ''] as $page) {
+    check('a quick view on ' . ($page ?: 'a module page') . ' has the button\'s style and script, not the grid\'s', assetsOn($page) === ['tackquotes.css', 'tackquotes.js']);
+}
+check('checkout and account pages carry nothing', assetsOn('order') === [] && assetsOn('authentication') === [] && assetsOn('my-account', true) === []);
+check('nor do lists of a shop without the button', assetsOn('category', false, false) === []);
 $version = module()->version;
 $files = ['css/tackquotes.css', 'js/tackquotes.js', 'js/option-grid.js'];
 $plain = array_map(function ($file) {
@@ -745,7 +766,7 @@ echo "The shared grid file\n";
 $shared = file_get_contents(__DIR__ . '/../views/js/shared/option-grid.js');
 // The same bytes as TackQuote's packages/widget/src/platforms/bigcommerce-option-grid.js.
 // Never edit the copy: copy the file again and put its new hash here.
-check('byte for byte the shared grid', hash('sha256', $shared) === 'f48e556fd5da493c888830579825a0fd0bdd10774066ccad7d07488d03093517');
+check('byte for byte the shared grid', hash('sha256', $shared) === 'a0ca72f042a1ba00f5c6c2509b7284047933db645749f546473c0dade7d3203f');
 $m = module();
 $text = $m->optionGrid()->text();
 preg_match_all('/tackquote\.widget\.[a-z_]+/', $shared, $keys);

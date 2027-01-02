@@ -359,6 +359,7 @@ class StubSmarty
 class StubFrontController
 {
     public $php_self = 'index';
+    public $auth = false;
 
     /** @var array[] id => [path, params] */
     public $assets = [];

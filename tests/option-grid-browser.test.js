@@ -13,6 +13,12 @@
  *   J8 dress(): write over a theme's own --tq-input-border.
  *   J9 tackquotes.js: leave out the chosen options, or send a radio that is not checked.
  *   J10 tackquotes.js: do not start again after the theme has replaced the button.
+ *   J11 tackquotes.js: do not listen for presses on the document (a quick view's button is dead).
+ *   J12 tackquotes.js: look for the form's fields in the whole page, not in the button's widget.
+ *   J13 tackquotes.js: read the options or the quantity of the page under a quick view.
+ *   J14 tackquotes.js: let a quick view take the grid's form over.
+ *   J15 tackquotes.js: take the page's quantity over the shopper's own, or never.
+ *   J16 tackquotes.js: only hide the message before, not remove it.
  *
  * Run: node tests/option-grid-browser.test.js   (exit 0 = all passed)
  */
@@ -179,10 +185,10 @@ test('the quote form lists the grid\'s lines and sends them once', async () => {
   let redrawn;
   global.window.prestashop = { on: (name, fn) => { if (name === 'updatedProduct') redrawn = fn; } };
   global.document = {
-    addEventListener: (_, fn) => { ready = fn; },
-    getElementById: (id) => el[id] || null,
+    addEventListener: (name, fn) => { if (name === 'DOMContentLoaded') ready = fn; },
+    querySelector: (id) => el[id.slice(1)] || null,
     createElement: () => new El(),
-    querySelectorAll: (what) => (what.includes('group[') ? options : []),
+    querySelectorAll: (what) => (what.includes('group[') ? options : what === '#tackquotes-open-btn' ? [el['tackquotes-open-btn']] : []),
   };
   const sent = [];
   global.fetch = (_, options) => {
@@ -237,6 +243,112 @@ test('the quote form lists the grid\'s lines and sends them once', async () => {
   form.open(); // The grid keeps the object it was given first.
   assert.deepEqual([el['tackquotes-lines'].children.length, el['tackquotes-lines'].style.display], [1, '']);
 });
+
+/** One product as the theme draws it: a form with options and a quantity, and the button's widget. */
+function productOnPage(productId, group, qty, quickView, inForm) {
+  const parts = {};
+  for (const id of ['open-btn', 'modal', 'close', 'submit', 'email', 'firstname', 'lastname', 'quantity', 'note', 'error', 'success', 'lines'])
+    parts[id] = new El();
+  parts.quantity.parentElement = new El();
+  parts.quantity.value = '1';
+  const field = (name, value) => ({ name, value, type: 'select-one', closest: (what) => (what.includes('quickview') ? quickView : null) });
+  const fields = [field('group[1]', group), ...(qty === null ? [] : [field('qty', qty)])];
+  const fieldsOf = { querySelectorAll: (what) => fields.filter((f) => what.includes('group[') ? f.name.startsWith('group[') : what === '[name="qty"]' && f.name === 'qty') };
+  const widget = { querySelector: (id) => parts[id.replace('#tackquotes-', '')] || null, querySelectorAll: () => [] };
+  const button = parts['open-btn'];
+  button.attrs = { 'data-product-id': productId, 'data-ajax-url': '/quote', 'data-msg-success': 'Sent', 'data-msg-network-error': 'No answer' };
+  button.closest = (what) => {
+    if (what === '.tackquotes-widget') return widget;
+    if (what === '#tackquotes-open-btn') return button;
+    if (what === 'form') return inForm ? fieldsOf : null;
+    return quickView;
+  };
+  return { parts, fields, button, fieldsOf };
+}
+
+for (const inForm of [true, false]) {
+  test(`a quick view's button works on a list and over a product page, ${inForm ? 'in' : 'outside'} the cart's form`, async () => {
+    const view = {};
+    const under = productOnPage('7', '2', '5', null, inForm);
+    const quick = productOnPage('9', '4', '12', view, inForm);
+    view.querySelectorAll = quick.fieldsOf.querySelectorAll;
+    const on = {};
+    let page = [];
+    const sent = [];
+    let answer = { success: true };
+    const window = {};
+    vm.runInNewContext(fs.readFileSync(js('tackquotes.js'), 'utf8'), {
+      window,
+      URLSearchParams,
+      fetch: async (_, options) => {
+        sent.push(new URLSearchParams(options.body));
+        if (!answer) throw new Error('offline');
+        return { ok: answer.success, json: async () => answer };
+      },
+      document: {
+        addEventListener: (name, fn) => { on[name] = fn; },
+        createElement: () => new El(),
+        querySelector: () => assert.fail('looked in the whole page'),
+        querySelectorAll: (what) => (what === '#tackquotes-open-btn' ? page.map((p) => p.button) : page.flatMap((p) => p.fieldsOf.querySelectorAll(what))),
+      },
+    });
+    const wait = () => new Promise((resolve) => setImmediate(resolve));
+    // The document hears the press first, then the button.
+    const press = (button) => {
+      on.click({ target: button });
+      button.on.click();
+    };
+
+    on.DOMContentLoaded(); // A list: no product of its own.
+    page = [quick];
+    press(quick.button);
+    assert.equal(quick.parts.modal.style.display, 'flex');
+    assert.equal(window.TackQuotesForm, undefined, 'the grid form is the product page\'s');
+    assert.equal(quick.parts.quantity.value, '12');
+    quick.parts.submit.on.click();
+    await wait();
+    assert.deepEqual([sent[0].get('product_id'), sent[0].get('group[1]'), sent[0].get('quantity')], ['9', '4', '12']);
+
+    // The same view over a product page that has its own button.
+    quick.button.tackquotesReady = false;
+    page = [quick, under]; // Whichever comes first.
+    on.DOMContentLoaded();
+    press(quick.button);
+    quick.parts.submit.on.click();
+    await wait();
+    assert.deepEqual([sent[1].get('product_id'), sent[1].get('group[1]'), sent[1].get('quantity')], ['9', '4', '12']);
+    window.TackQuotesForm.add([{ id: '1', name: 'S', quantity: 1 }], 'Remove');
+    quick.parts.modal.style.display = under.parts.modal.style.display = 'none';
+    window.TackQuotesForm.open();
+    assert.deepEqual([under.parts.modal.style.display, quick.parts.modal.style.display], ['flex', 'none']);
+
+    // The form follows the page's quantity until the shopper types one in it.
+    press(under.button);
+    assert.equal(under.parts.quantity.value, '5');
+    under.fields[1].value = '8';
+    press(under.button);
+    assert.equal(under.parts.quantity.value, '8');
+    under.parts.quantity.value = '3';
+    under.parts.quantity.on.input();
+    press(under.button);
+    assert.equal(under.parts.quantity.value, '3');
+
+    // Only the newest message is in the page.
+    const { submit, error, success } = under.parts;
+    const messages = () => [error.text, error.style.display, success.text, success.style.display];
+    submit.on.click();
+    await wait();
+    assert.deepEqual(messages(), ['', 'none', 'Sent', 'block']);
+    answer = { success: false, message: 'Email missing' };
+    submit.on.click();
+    await wait();
+    assert.deepEqual(messages(), ['Email missing', 'block', '', 'none']);
+    answer = null;
+    submit.on.click();
+    await wait();
+    assert.deepEqual(messages(), ['No answer', 'block', '', 'none']);
+  });
+}
 
 test('the page gives the shared grid everything it calls', async () => {
   const shared = fs.readFileSync(js('shared/option-grid.js'), 'utf8');
