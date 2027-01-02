@@ -89,6 +89,19 @@ class Configuration
     }
 }
 
+class PrestaShopLogger
+{
+    /** @var string[] */
+    public static $lines = [];
+
+    public static function addLog($message, $severity = 1)
+    {
+        self::$lines[] = $message;
+
+        return true;
+    }
+}
+
 class Tools
 {
     /** Same body as PrestaShop core's Tools::safeOutput() (classes/Tools.php, 1.7.0.0 and develop). */

@@ -396,8 +396,9 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   kept for five minutes (`TACKQUOTES_REGISTRATION_POLICY`, `TACKQUOTES_REGISTRATION_UNTIL`).
   The form has no company input, so company-only details are not asked. An older
   TackQuote answers 404 and the form stays as it was.
-- **Shopper errors.** A failed request shows one fixed translated line. TackQuote's own
-  message is shown only for 400 and 422, where it names the field to fix.
+- **Shopper errors.** A failed request shows one fixed translated line, or for 400 and 422 the
+  fields to check. Only a sentence about the seller's own questions ("Industry is required.") is
+  shown as TackQuote wrote it. The original goes to Advanced Parameters > Logs.
 - **Revoked key.** A `401` with `code: api_key_invalid` stores a hash of the key in
   `TACKQUOTES_KEY_REVOKED` and hides the button. A successful Test connection clears it;
   a newly saved key starts clean.
@@ -422,6 +423,21 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### 1.8.1: the quote form in the quick view
+
+- Fixed: the quote form opened from a quick view covers the whole window. Before, its dark layer
+  covered only the quick view's box. The keyboard stays in the form, and Escape closes the form and
+  leaves the quick view open.
+- Fixed: a field of the form in the quick view had the same id as the one on the page under it, so a
+  label could belong to the other form.
+- Fixed: when TackQuote refuses a request, the shopper reads your store's own sentence with the name
+  of the field to check. What TackQuote wrote is in Advanced Parameters > Logs.
+- For a theme with its own copy of `quote_button.tpl`: it goes on working as before. Copy the new
+  file again for the two first points. If your theme's CSS uses an id such as
+  `#tackquotes-open-btn`, use the class `.tackquotes-open-btn`.
+- The upgrade makes a shop with combined scripts ("Smart cache") join them again
+  (`upgrade/upgrade-1.8.1.php`).
 
 ### 1.8.0 (2027-01-02): the quote button asks for the chosen options
 
