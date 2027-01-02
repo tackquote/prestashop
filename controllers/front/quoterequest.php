@@ -156,7 +156,7 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
             }
             $status = is_array($client->lastFailure) ? (int) $client->lastFailure['status'] : 0;
             // addLog() refuses a message with the characters of markup.
-            PrestaShopLogger::addLog('TackQuote: a quote request was not taken (HTTP ' . $status . '): ' . substr(preg_replace('/[<>={}\s]+/', ' ', $result), 0, 500), 2);
+            PrestaShopLogger::addLog('TackQuote: a quote request was not taken (HTTP ' . $status . '): ' . Tools::substr(preg_replace('/[<>={}\s]+/', ' ', $result), 0, 500), 2);
             $this->jsonError(
                 TackQuotesRegistrationForm::shopperError($client->lastFailure, $result, $this->refusalWords()),
                 ($status === 400 || $status === 422) ? 422 : 502

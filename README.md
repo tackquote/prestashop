@@ -436,6 +436,8 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
 - For a theme with its own copy of `quote_button.tpl`: it goes on working as before. Copy the new
   file again for the two first points. If your theme's CSS uses an id such as
   `#tackquotes-open-btn`, use the class `.tackquotes-open-btn`.
+- For a theme with its own copy of `tackquotes.js`: copy the new file again. An older copy does not
+  find the new button, so the button would do nothing.
 - The upgrade makes a shop with combined scripts ("Smart cache") join them again
   (`upgrade/upgrade-1.8.1.php`).
 
