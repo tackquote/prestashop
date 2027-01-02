@@ -39,7 +39,10 @@ changelog below.
 This module is **separate** from `apps/api/src/modules/integrations/prestashop/prestashop.service.ts`.
 That service is Tack acting as a client of *your* store's PrestaShop
 Webservice API (pulling products/orders, pushing orders) using a PrestaShop
-API key stored in Tack. This module is the reverse direction: your
+API key stored in Tack. You make that key under *Advanced Parameters > Webservice*; besides the
+permissions your TackQuote setup guide lists, tick **View** for `order_states`, so that TackQuote
+can tell which orders are paid, and **Add** for `specific_prices`, so that an order can be placed at
+the prices of an accepted quote. This module is the reverse direction: your
 PrestaShop store acting as a client of the **Tack API**, using a Tack API
 key, the same way the WooCommerce plugin does.
 
@@ -419,6 +422,24 @@ docker run --rm -v "$PWD":/p -w /p php:8.3-cli \
   is implemented, matching the task's storefront button requirement).
 
 ## Changelog
+
+### 1.8.0 (2027-01-02): the quote button asks for the chosen options
+
+- Fixed: "Request a Quote" on a product with combinations asks for the combination the shopper
+  chose, with its own SKU, its own price at that quantity and its options in the name. Before, the
+  quote had the product's base SKU and base price. Without a choice the shopper is asked to make
+  one.
+- Fixed: in quote-only mode the button stopped working after another option was chosen.
+- Fixed: "Request a Quote" works in the theme's quick view, on category, search and home pages too,
+  and asks for the combination chosen there. Before, the button did nothing. The module's script and
+  style now load on every page that can list products, not on checkout and account pages; the grid's
+  scripts still load on product pages only.
+- Fixed: the quote form starts with the quantity the shopper set on the product page, until they
+  change it in the form, and shows only the newest message.
+- Fixed: long option names in the size and color grid wrap instead of being cut, on a phone too.
+  Small text in the grid can be read on gray pages, and its message no longer touches the buttons.
+- After the update shoppers get the new scripts at once, also when PrestaShop combines them
+  (`upgrade/upgrade-1.8.0.php`).
 
 ### 1.7.1 (2027-01-02): the grid on gray pages
 

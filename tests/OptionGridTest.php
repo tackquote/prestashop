@@ -22,8 +22,10 @@
  *   G12 evaluate(): let layout() ask, or drop rulesBroken().
  *   G14 registerAsset(): drop the `version` option, the `remote` address, the "Smart cache"
  *       check, or isThemeFile().
- *   G15 upgrade-1.7.1.php: leave out Media::clearCache().
+ *   G15 upgrade-1.8.0.php: leave out Media::clearCache().
  *   G16 tackquotes.css: drop the grid's paragraph color, or one of its three exceptions.
+ *   G17 chosenLine(): the product's reference, no combination id for the price, a partial
+ *       match, or no options in the name; quoterequest.php: fall back to the product.
  *   G13 countAsk(): always yes. layout(): forget the old layout.
  *
  * Run: php tests/OptionGridTest.php   (exit 0 = all passed)
@@ -229,6 +231,11 @@ class GridTackQuotes extends TackQuotes
     public $client;
     public static $core = '8.2.7';
 
+    public function getTranslator()
+    {
+        return $this->context->getTranslator();
+    }
+
     protected function coreVersion()
     {
         return self::$core;
@@ -331,6 +338,7 @@ function mounted($m)
     return $m->hookDisplayFooterProduct(['product' => new ArrayObject(['id_product' => 7])]) !== '';
 }
 
+ob_start(); // quoterequest.php sends a header.
 echo "Where a grid appears\n";
 check('a ready product gets the element', mounted(module()));
 $m = module();
@@ -588,24 +596,76 @@ class ModuleFrontController
 require_once __DIR__ . '/../controllers/front/quoterequest.php';
 class SingleProductRequest extends TackQuotesQuoteRequestModuleFrontController
 {
-    public function line($m)
+    public $error;
+
+    public function line($m, $quantity = 1)
     {
         $this->module = $m;
         $this->context = $m->context;
         $this->context->language = (object) ['id' => 1];
+        $lines = $this->buildLineItems(7, $quantity);
 
-        return $this->buildLineItems(7, 1)[0];
+        return $lines === null ? null : $lines[0];
+    }
+
+    public function post($m)
+    {
+        $this->module = $m;
+        $this->context = $m->context;
+        $this->error = null;
+        Tools::$request += ['ajax' => '1', 'email' => 'a@b.test', 'product_id' => '7', 'quantity' => '1'];
+        $this->postProcess();
+
+        return $this->error;
+    }
+
+    public function ajaxRender()
+    {
+    }
+
+    protected function jsonError($message, $httpCode = 400)
+    {
+        $this->error = [$httpCode, $message];
     }
 }
 $m = module();
+Product::$rows = [];
 $got = (new SingleProductRequest())->line($m);
 check('the shop\'s own currency: the product id goes with the price', $got['unitPrice'] === 10.0 && $got['externalProductId'] === '7');
 $m = module();
+Product::$rows = [];
 $m->context->currency = (object) ['id' => 2, 'iso_code' => 'EUR'];
 Product::$rate = 0.5;
 $got = (new SingleProductRequest())->line($m);
 check('another currency: its price, and the synced product keeps its own', $got['unitPrice'] === 5.0 && $got['sku'] === 'SHIRT' && !isset($got['externalProductId']));
+$m = module();
+$m->context->currency = (object) ['id' => 2, 'iso_code' => 'EUR'];
+Product::$rate = 0.5;
 check('the grid sends the same currency', $m->optionGridQuoteLines(7, lines([11 => 1]))[0]['unitPrice'] === 5.0);
+
+echo "The product's own button, with combinations\n";
+$chosen = function ($group, $quantity = 1, $rows = null) {
+    $m = module();
+    Configuration::updateValue(TackOptionGrid::CONFIG_ENABLED, 0);
+    Product::$rows = $rows === null ? Product::$rows : $rows;
+    Tools::$request = ['group' => $group];
+
+    return (new SingleProductRequest())->line($m, $quantity);
+};
+check('the chosen combination: its SKU and its options, grid on or off',
+    $chosen(['2' => '4', '1' => '1']) === ['name' => 'Work shirt (Size: S, Color: Sand)', 'quantity' => 1, 'unitPrice' => 10.0, 'sku' => 'SHIRT-13']);
+$chosen(['1' => '2', '2' => '3'], 12);
+$call = end(Product::$priceCalls);
+check('its own price, at this quantity', $call['ipa'] === 12 && $call['quantity'] === 12 && $chosen(['1' => '2', '2' => '3'], 12)['unitPrice'] === 9.0);
+check('no product id, as the grid', !isset($chosen(['1' => '1', '2' => '3'])['externalProductId']));
+check('the product\'s own reference is no combination\'s', !isset($chosen(['1' => '1'], 1, [row(11, 1, 'Size', 1, 'S', ['reference' => 'SHIRT'])])['sku']));
+foreach (['nothing' => false, 'one of two' => ['1' => '1'], 'not a pair of this product' => ['1' => '2', '2' => '4'], 'junk' => ['1' => ['1'], '2' => '3']] as $what => $group) {
+    check($what . ' chosen: no line', $chosen($group) === null);
+}
+$m = module();
+Tools::$request = ['group' => ['1' => '1']];
+check('and the shopper is asked to choose', (new SingleProductRequest())->post($m) === [400, 'Choose the options of this product first.']);
+Tools::reset();
 
 echo "Posted lines\n";
 check('junk is dropped, repeats add up', TackOptionGrid::parseLines('[{"id":"11","quantity":2},{"id":"11","quantity":3},{"id":"x","quantity":1},{"id":"12","quantity":-4},7]') === [11 => 5]);
@@ -629,6 +689,27 @@ function assets($core, array $settings = [], $rtl = false)
 
     return array_values($m->context->controller->assets);
 }
+/** The file names registered on a page of this kind. */
+function assetsOn($page, $auth = false, $ready = true)
+{
+    $m = module();
+    if (!$ready) {
+        Configuration::updateValue(TackQuotes::CONFIG_API_KEY, '');
+    }
+    $m->context->language = (object) ['id' => 1, 'is_rtl' => false];
+    $m->context->controller = new StubFrontController($page);
+    $m->context->controller->auth = $auth;
+    $m->hookDisplayHeader([]);
+
+    return array_map(function ($asset) {
+        return basename($asset[0]);
+    }, array_values($m->context->controller->assets));
+}
+foreach (['category', 'search', 'index', 'cms', 'cart', ''] as $page) {
+    check('a quick view on ' . ($page ?: 'a module page') . ' has the button\'s style and script, not the grid\'s', assetsOn($page) === ['tackquotes.css', 'tackquotes.js']);
+}
+check('checkout and account pages carry nothing', assetsOn('order') === [] && assetsOn('authentication') === [] && assetsOn('my-account', true) === []);
+check('nor do lists of a shop without the button', assetsOn('category', false, false) === []);
 $version = module()->version;
 $files = ['css/tackquotes.css', 'js/tackquotes.js', 'js/option-grid.js'];
 $plain = array_map(function ($file) {
@@ -663,8 +744,10 @@ foreach (['modules/tackquotes/views/js', 'modules/tackquotes/views', 'modules/ta
 }
 mounted($m = module());
 check('the shared grid file too', substr($m->context->smarty->assigned['tackquotes_grid_script'], -strlen($version) - 3) === '?v=' . $version);
-require_once __DIR__ . '/../upgrade/upgrade-1.7.1.php';
-check('the update makes PrestaShop combine its files again', upgrade_module_1_7_1($m) === true && Media::$cleared === 1);
+// PrestaShop runs the scripts of the versions in between only, so each release brings its own.
+require_once __DIR__ . '/../upgrade/upgrade-' . $version . '.php';
+$upgrade = 'upgrade_module_' . str_replace('.', '_', $version);
+check('the update makes PrestaShop combine its files again', $upgrade($m) === true && Media::$cleared === 1);
 
 echo "The grid's text in the grid's color\n";
 $css = file_get_contents(__DIR__ . '/../views/css/tackquotes.css');
@@ -683,7 +766,7 @@ echo "The shared grid file\n";
 $shared = file_get_contents(__DIR__ . '/../views/js/shared/option-grid.js');
 // The same bytes as TackQuote's packages/widget/src/platforms/bigcommerce-option-grid.js.
 // Never edit the copy: copy the file again and put its new hash here.
-check('byte for byte the shared grid', hash('sha256', $shared) === '03f4533cb3c5164b980af56cbf0afeb9d7ac3c726c27cf4282ff62b6c77dcb2e');
+check('byte for byte the shared grid', hash('sha256', $shared) === 'a0ca72f042a1ba00f5c6c2509b7284047933db645749f546473c0dade7d3203f');
 $m = module();
 $text = $m->optionGrid()->text();
 preg_match_all('/tackquote\.widget\.[a-z_]+/', $shared, $keys);

@@ -68,6 +68,11 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
         $lineItems = $gridLines === false
             ? $this->buildLineItems($productId, $quantity)
             : $this->module->optionGridQuoteLines($productId, $gridLines);
+        if ($lineItems === null) {
+            $this->jsonError($this->module->getTranslator()->trans('Choose the options of this product first.', [], 'Modules.Tackquotes.Shop'), 400);
+
+            return;
+        }
         if (empty($lineItems)) {
             $this->jsonError($this->module->getTranslator()->trans('No product to quote.', [], 'Modules.Tackquotes.Shop'), 400);
 
@@ -172,12 +177,13 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
     }
 
     /**
-     * Build a single-product line item from the current product + quantity.
+     * Build a single-product line item from the current product + quantity, or for a product
+     * with combinations from the one the shopper chose.
      *
      * @param int $productId
      * @param int $quantity
      *
-     * @return array
+     * @return array|null null when the product has combinations and none of them is chosen
      */
     protected function buildLineItems($productId, $quantity)
     {
@@ -188,6 +194,12 @@ class TackQuotesQuoteRequestModuleFrontController extends ModuleFrontController
         $product = new Product($productId, true, $this->context->language->id);
         if (!Validate::isLoadedObject($product)) {
             return [];
+        }
+
+        // The product's own SKU and price are not the chosen combination's.
+        $chosen = $this->module->optionGrid()->chosenLine($product, Tools::getValue('group'), $quantity);
+        if ($chosen !== null) {
+            return $chosen === false ? null : [$chosen];
         }
 
         // getPriceStatic() answers in the shopper's currency, the one the quote names.

@@ -404,6 +404,60 @@ class TackOptionGrid
     }
 
     /**
+     * The quote line of the combination chosen on the product page: its own SKU, its own
+     * price at this quantity, and its options in the name, as quoteLines() writes them.
+     *
+     * Unlike the grid this asks nothing of the product (a pack, or one that takes a text, has
+     * this button too), and a sold out combination can be quoted.
+     *
+     * @param Product $product
+     * @param mixed $chosen the theme's `group` fields: attribute group id => attribute id
+     * @param int $quantity
+     *
+     * @return array|false|null null for a product without combinations, false when these
+     *                          options are not one of its combinations
+     */
+    public function chosenLine($product, $chosen, $quantity)
+    {
+        $rows = $product->getAttributesGroups((int) $this->context->language->id);
+        if (!is_array($rows) || !$rows) {
+            return null;
+        }
+        $wanted = [];
+        foreach (is_array($chosen) ? $chosen : [] as $group => $value) {
+            if (is_scalar($value) && (int) $value > 0) {
+                $wanted[(int) $group] = (int) $value;
+            }
+        }
+        $found = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['id_product_attribute'];
+            $found[$id]['values'][(int) $row['id_attribute_group']] = (int) $row['id_attribute'];
+            $found[$id]['words'][] = $row['public_group_name'] . ': ' . $row['attribute_name'];
+            $found[$id]['reference'] = trim((string) $row['reference']);
+        }
+        ksort($wanted);
+        foreach ($found as $id => $combination) {
+            ksort($combination['values']);
+            if ($combination['values'] !== $wanted) {
+                continue;
+            }
+            $line = [
+                'name' => self::cut($product->name . ' (' . implode(', ', $combination['words']) . ')', 500),
+                'quantity' => $quantity,
+                'unitPrice' => (float) $this->priceOf($product, $id, $quantity, false),
+            ];
+            if ($combination['reference'] !== '' && $combination['reference'] !== (string) $product->reference) {
+                $line['sku'] = $combination['reference'];
+            }
+
+            return $line;
+        }
+
+        return false;
+    }
+
+    /**
      * The posted `[{id, quantity}]` JSON as combination id => units. One line more than
      * allowed is kept, so the shopper can be told instead of losing some without a word.
      *
